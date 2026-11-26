@@ -117,7 +117,7 @@ if True:
     g = r.get('reglages') or {}
     check('Réglages saved for all PCs (seuil 4, son sirène)', g.get('threshold') == 4 and g.get('misSound') == 'sirene', r)
     adb('shell', 'input', 'keyevent', '4'); time.sleep(1)
-    check('back: Réglages → Accueil', wait(pg, "document.body.innerText.includes('Erreurs par heure')"))
+    check('back: Réglages → Accueil', wait(pg, "document.body.innerText.includes('Pages bloquées (livreur)')"))
     b.close()
 adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
 top = adb('shell', 'dumpsys', 'activity', 'activities')
@@ -126,7 +126,7 @@ adb('shell', 'am', 'force-stop', PKG)
 start_app()
 if True:
     pg = Page(); b = pg
-    check('after restart: still logged in', wait(pg, "document.body.innerText.includes('Erreurs par heure')"))
+    check('after restart: still logged in', wait(pg, "document.body.innerText.includes('Pages bloquées (livreur)')"))
     shot('10-redemarrage')
     b.close()
 ok = sum(1 for r in RES if r[1])
