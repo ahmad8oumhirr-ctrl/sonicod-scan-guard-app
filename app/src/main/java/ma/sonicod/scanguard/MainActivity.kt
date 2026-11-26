@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         web = WebView(this)
         web.setBackgroundColor(0xFF0F1115.toInt())
         web.settings.javaScriptEnabled = true

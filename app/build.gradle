@@ -11,7 +11,9 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0.0'
+        manifestPlaceholders = [cleartext: 'false']
     }
+    buildFeatures { buildConfig true }
     signingConfigs {
         // Même clé à chaque build (fichier du dépôt) : la mise à jour s’installe par-dessus l’ancienne version.
         fixe {
@@ -22,6 +24,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            manifestPlaceholders = [cleartext: 'true'] // test avec un faux Google Sheet en http
+        }
         release {
             minifyEnabled false
             signingConfig signingConfigs.fixe
