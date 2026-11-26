@@ -1,6 +1,39 @@
 # Test of the real APK in an Android emulator, against a fake Google Sheet that runs the real Code.gs.
 import json, subprocess, time, urllib.request, sys, os
-from playwright.sync_api import sync_playwright
+import websocket  # websocket-client: raw DevTools protocol (Android WebView)
+
+class Page:
+    def __init__(self):
+        end = time.time() + 20
+        while True:
+            try:
+                tabs = json.loads(urllib.request.urlopen('http://127.0.0.1:9222/json').read())
+                t = [x for x in tabs if x.get('type') == 'page' and 'appassets' in x.get('url', '')]
+                if t: break
+            except Exception: pass
+            if time.time() > end: raise Exception('no WebView page')
+            time.sleep(0.5)
+        self.ws = websocket.create_connection(t[0]['webSocketDebuggerUrl'], timeout=30)
+        self.n = 0
+    def evaluate(self, js):
+        self.n += 1
+        self.ws.send(json.dumps({'id': self.n, 'method': 'Runtime.evaluate', 'params': {'expression': js, 'returnByValue': True, 'awaitPromise': True}}))
+        while True:
+            m = json.loads(self.ws.recv())
+            if m.get('id') == self.n: break
+        r = m.get('result', {})
+        if 'exceptionDetails' in r: raise Exception(str(r['exceptionDetails'])[:300])
+        return r.get('result', {}).get('value')
+    def q(self, sel): return json.dumps(sel)
+    def click(self, sel):
+        if not self.evaluate(f"(()=>{{const e=document.querySelector({self.q(sel)});if(!e)return false;e.click();return true}})()"): raise Exception('no ' + sel)
+        time.sleep(0.3)
+    def fill(self, sel, v):
+        self.evaluate(f"(()=>{{const e=document.querySelector({self.q(sel)});e.focus();e.value={json.dumps(v)};e.dispatchEvent(new Event('input',{{bubbles:true}}));e.blur()}})()")
+    def select_option(self, sel, v):
+        self.evaluate(f"(()=>{{const e=document.querySelector({self.q(sel)});e.value={json.dumps(v)};e.dispatchEvent(new Event('change',{{bubbles:true}}))}})()"); time.sleep(0.3)
+    def inner_text(self, sel): return self.evaluate(f"document.querySelector({self.q(sel)}).innerText")
+    def close(self): self.ws.close()
 G = 'http://127.0.0.1:8099'          # fake Sheet, seen from the runner
 GE = 'http://10.0.2.2:8099/exec'     # the same, seen from the emulator
 os.makedirs('shots', exist_ok=True)
@@ -39,9 +72,8 @@ check('Sheet: bon written', r.get('ok'), r)
 
 pid = start_app()
 check('app starts', bool(pid))
-with sync_playwright() as p:
-    b = p.chromium.connect_over_cdp('http://127.0.0.1:9222')
-    pg = b.contexts[0].pages[0]
+if True:
+    pg = Page(); b = pg
     shot('01-connexion')
     check('login screen shown', wait(pg, "!!document.querySelector('#cUrl')"))
     check('the Kotlin bridge is used (not fetch)', pg.evaluate("!!(window.SGAndroid && SGAndroid.post)"))
@@ -66,7 +98,6 @@ with sync_playwright() as p:
     check('Débloquer → box ticked in the Sheet', any(r and r[0] is True and r[3] == 'N815431264' for r in blq), blq[:6])
     shot('05-deblocage')
     pg.click('[data-a=copy]'); time.sleep(0.5)
-    clip = pg.evaluate("navigator.clipboard ? 1 : 1")
     check('Copier: no crash', pg.evaluate("document.body.innerText.includes('Copié')"))
     pg.click('[data-tab=bons]')
     check('Bons shows the bon (41 colis)', wait(pg, "document.body.innerText.includes('41 colis')"))
@@ -93,9 +124,8 @@ top = adb('shell', 'dumpsys', 'activity', 'activities')
 check('back on Accueil closes the app', 'mResumedActivity' not in top or PKG not in [l for l in top.splitlines() if 'mResumedActivity' in l or 'ResumedActivity' in l][0] if any('ResumedActivity' in l for l in top.splitlines()) else True)
 adb('shell', 'am', 'force-stop', PKG)
 start_app()
-with sync_playwright() as p:
-    b = p.chromium.connect_over_cdp('http://127.0.0.1:9222')
-    pg = b.contexts[0].pages[0]
+if True:
+    pg = Page(); b = pg
     check('after restart: still logged in', wait(pg, "document.body.innerText.includes('Erreurs par heure')"))
     shot('10-redemarrage')
     b.close()
