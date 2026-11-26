@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'ma.sonicod.scanguard'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ma.sonicod.scanguard'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        // Même clé à chaque build (fichier du dépôt) : la mise à jour s’installe par-dessus l’ancienne version.
+        fixe {
+            storeFile file('sonicod-scanguard.jks')
+            storePassword 'sonicod2026'
+            keyAlias 'scanguard'
+            keyPassword 'sonicod2026'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fixe
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}

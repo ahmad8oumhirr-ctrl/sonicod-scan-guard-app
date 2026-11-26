@@ -1,0 +1,272 @@
+/* Sonicod Scan Guard — loud alert sounds made with Web Audio (no audio files needed). */
+(function (g) {
+  'use strict';
+  const SG = g.SG;
+  if (!SG || SG.createAudio) return;
+
+  SG.createAudio = function () {
+    let ctx = null;
+    let out = null;
+    let live = [];
+
+    function init() {
+      if (ctx) return true;
+      const AC = g.AudioContext || g.webkitAudioContext;
+      if (!AC) return false;
+      try {
+        ctx = new AC();
+        // Compressor keeps the alarms as loud as possible without clipping.
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -20;
+        comp.knee.value = 6;
+        comp.ratio.value = 10;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.12;
+        out = ctx.createGain();
+        out.gain.value = 1;
+        out.connect(comp);
+        comp.connect(ctx.destination);
+        return true;
+      } catch (e) {
+        ctx = null;
+        return false;
+      }
+    }
+
+    function ready() {
+      if (!init()) return false;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return true;
+    }
+
+    function stop() {
+      for (const n of live) { try { n.stop(); } catch (e) { /* already stopped */ } }
+      live = [];
+    }
+
+    function envelope(gain, t0, dur, vol) {
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+      gain.gain.setValueAtTime(vol, Math.max(t0 + 0.013, t0 + dur - 0.03));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    }
+
+    function tone(freq, t0, dur, type, vol) {
+      const o = ctx.createOscillator();
+      const gn = ctx.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(freq, t0);
+      envelope(gn, t0, dur, vol || 0.6);
+      o.connect(gn);
+      gn.connect(out);
+      o.start(t0);
+      o.stop(t0 + dur + 0.02);
+      live.push(o);
+    }
+
+    /** A soft bell / marimba note: sine + a few partials, quick attack, natural decay (sounds « pro », not « bip »). */
+    function bell(freq, t0, dur, vol, partials) {
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, t0);
+      master.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+      master.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      master.connect(out);
+      for (const [mult, amp] of (partials || [[1, 1], [2, 0.35], [3, 0.12]])) {
+        const o = ctx.createOscillator();
+        const gn = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * mult, t0);
+        gn.gain.value = amp;
+        o.connect(gn);
+        gn.connect(master);
+        o.start(t0);
+        o.stop(t0 + dur + 0.05);
+        live.push(o);
+      }
+    }
+
+    return {
+      /** Call during a user gesture (keydown/click) so later alarms are allowed to play. */
+      prime() { return ready(); },
+      get state() { return ctx ? ctx.state : 'none'; },
+      stop,
+
+      /** Scan error: two rounds of three falling square-wave beeps. */
+      error() {
+        if (!ready()) return false;
+        stop();
+        const t = ctx.currentTime + 0.03;
+        const seq = [1568, 1175, 784];
+        for (let r = 0; r < 2; r++) seq.forEach((f, i) => tone(f, t + r * 0.78 + i * 0.21, 0.18, 'square', 0.6));
+        return true;
+      },
+
+      /** Commande double: "bip-bip … bip-bip", easy to tell apart from the error beeps. */
+      double() {
+        if (!ready()) return false;
+        stop();
+        const t = ctx.currentTime + 0.03;
+        for (let r = 0; r < 3; r++) {
+          tone(1320, t + r * 0.62, 0.12, 'square', 0.6);
+          tone(1320, t + r * 0.62 + 0.18, 0.12, 'square', 0.6);
+        }
+        return true;
+      },
+
+      /** Police-style siren for `sec` seconds (block + each refused scan). */
+      siren(sec) {
+        if (!ready()) return false;
+        stop();
+        const d = Math.max(0.5, sec || 3);
+        const t = ctx.currentTime + 0.03;
+        const master = ctx.createGain();
+        envelope(master, t, d, 0.75);
+        master.connect(out);
+        const lfo = ctx.createOscillator();
+        const depth = ctx.createGain();
+        lfo.type = 'triangle';
+        lfo.frequency.setValueAtTime(2.3, t);
+        depth.gain.setValueAtTime(480, t);
+        lfo.connect(depth);
+        const voices = [['sawtooth', 1080, 0.55], ['square', 1086, 0.35]];
+        for (const [type, base, vol] of voices) {
+          const o = ctx.createOscillator();
+          const gn = ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(base, t);
+          depth.connect(o.frequency);
+          gn.gain.value = vol;
+          o.connect(gn);
+          gn.connect(master);
+          o.start(t);
+          o.stop(t + d + 0.05);
+          live.push(o);
+        }
+        lfo.start(t);
+        lfo.stop(t + d + 0.05);
+        live.push(lfo);
+        return true;
+      },
+
+      /** Short hi-lo reminder while the scanner stays blocked. */
+      reminder() {
+        if (!ready()) return false;
+        stop();
+        const t = ctx.currentTime + 0.03;
+        for (let r = 0; r < 2; r++) {
+          tone(960, t + r * 0.7, 0.32, 'square', 0.55);
+          tone(770, t + r * 0.7 + 0.35, 0.32, 'square', 0.55);
+        }
+        return true;
+      },
+
+      /** « Erreur livreur » sound, chosen in Paramètres (SG.MIS_SOUNDS). */
+      mis(name) {
+        if (!ready()) return false;
+        const t = ctx.currentTime + 0.03;
+        switch (name) {
+          case 'erreur': return this.error();
+          case 'annonce': { // airport announcement chime: 4 notes up, then down (×1), clear and calm
+            stop();
+            const n = [523.25, 659.25, 783.99, 1046.5];
+            n.forEach((f, i) => bell(f, t + i * 0.32, 1.4, 0.55));
+            [1046.5, 783.99, 659.25].forEach((f, i) => bell(f, t + 1.6 + i * 0.32, 1.4, 0.5));
+            return true;
+          }
+          case 'pro': { // modern app alert: two quick marimba notes ×3
+            stop();
+            const m = [[1, 1], [4, 0.25], [9.9, 0.05]];
+            for (let r = 0; r < 3; r++) { bell(880, t + r * 0.7, 0.5, 0.65, m); bell(1318.5, t + r * 0.7 + 0.14, 0.6, 0.65, m); }
+            return true;
+          }
+          case 'critique': { // « critical alert » style: bright triad pulses, urgent but clean
+            stop();
+            for (let r = 0; r < 4; r++) {
+              const t0 = t + r * 0.55;
+              bell(1174.66, t0, 0.42, 0.45);
+              bell(1479.98, t0, 0.42, 0.35);
+              bell(1760, t0 + 0.12, 0.42, 0.45);
+            }
+            return true;
+          }
+          case 'sirene': return this.siren(3);
+          case 'alarme': // fast hi-lo alarm, 2.4 s
+            stop();
+            for (let i = 0; i < 8; i++) { tone(1400, t + i * 0.3, 0.14, 'square', 0.6); tone(1000, t + i * 0.3 + 0.15, 0.14, 'square', 0.6); }
+            return true;
+          case 'klaxon': // three long low honks
+            stop();
+            for (let i = 0; i < 3; i++) { tone(330, t + i * 0.55, 0.42, 'sawtooth', 0.7); tone(415, t + i * 0.55, 0.42, 'sawtooth', 0.45); }
+            return true;
+          case 'cloche': // ding-dong ×3
+            stop();
+            for (let i = 0; i < 3; i++) { tone(1046, t + i * 0.9, 0.38, 'sine', 0.7); tone(784, t + i * 0.9 + 0.4, 0.45, 'sine', 0.7); }
+            return true;
+          case 'urgence': { // rising « whoop » ×3
+            stop();
+            for (let i = 0; i < 3; i++) {
+              const o = ctx.createOscillator();
+              const gn = ctx.createGain();
+              const t0 = t + i * 0.75;
+              o.type = 'sawtooth';
+              o.frequency.setValueAtTime(400, t0);
+              o.frequency.exponentialRampToValueAtTime(1600, t0 + 0.6);
+              envelope(gn, t0, 0.62, 0.6);
+              o.connect(gn);
+              gn.connect(out);
+              o.start(t0);
+              o.stop(t0 + 0.65);
+              live.push(o);
+            }
+            return true;
+          }
+          case 'bips': // 12 quick beeps
+            stop();
+            for (let i = 0; i < 12; i++) tone(2000, t + i * 0.16, 0.08, 'square', 0.55);
+            return true;
+          default: return this.error();
+        }
+      },
+
+      /** Friendly chime when the scanner is unlocked. */
+      ok() {
+        if (!ready()) return false;
+        stop();
+        const t = ctx.currentTime + 0.03;
+        tone(880, t, 0.14, 'sine', 0.5);
+        tone(1320, t + 0.15, 0.22, 'sine', 0.5);
+        return true;
+      }
+    };
+  };
+
+  /** The sounds the « Erreur livreur » screen can play (Paramètres). */
+  SG.MIS_SOUNDS = [
+    ['annonce', 'Annonce (carillon d’aéroport) — pro'],
+    ['pro', 'Alerte moderne (marimba) — pro'],
+    ['critique', 'Alerte critique (claire et urgente) — pro'],
+    ['alarme', 'Alarme rapide (aigu / grave)'],
+    ['sirene', 'Sirène de police (3 s)'],
+    ['urgence', 'Urgence (son qui monte ×3)'],
+    ['klaxon', 'Klaxon (3 coups graves)'],
+    ['cloche', 'Cloche ding-dong ×3'],
+    ['bips', 'Bips rapides ×12'],
+    ['erreur', 'Bips d’erreur (le même son que les erreurs)']
+  ];
+
+  /** French text-to-speech (best effort; silently does nothing if unavailable). */
+  SG.say = function (text) {
+    try {
+      const sp = g.speechSynthesis;
+      if (!sp || !g.SpeechSynthesisUtterance) return;
+      sp.cancel();
+      const u = new g.SpeechSynthesisUtterance(text);
+      u.lang = 'fr-FR';
+      u.rate = 1;
+      u.volume = 1;
+      const v = (sp.getVoices() || []).find((x) => /^fr(-|_|$)/i.test(x.lang));
+      if (v) u.voice = v;
+      sp.speak(u);
+    } catch (e) { /* ignore */ }
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : self);

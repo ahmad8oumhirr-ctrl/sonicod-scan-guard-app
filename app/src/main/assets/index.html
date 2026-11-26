@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Scan Guard</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--card2:#20242d;--line:#2a2f3a;--tx:#eef0f4;--mu:#8b93a3;--red:#e0243f;--red2:#3a1219;--org:#ff8a1f;--grn:#22c55e;--grn2:#0f2d1b;--blu:#3b82f6}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--tx)}
+button{font:inherit;cursor:pointer}
+input,textarea,select{font:inherit;color:var(--tx)}
+#app{height:100%;display:flex;flex-direction:column}
+.top{padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-top:calc(12px + env(safe-area-inset-top))}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#e0243f,#ff8a1f);display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+.top h1{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top small{display:block;color:var(--mu);font-size:11.5px;margin-top:1px}
+.top .tt{min-width:0;flex:1}
+.live{font-size:11px;color:var(--grn);background:var(--grn2);padding:4px 8px;border-radius:20px;white-space:nowrap}
+.live.off{color:#ff6b80;background:var(--red2)}
+.back{background:none;border:0;color:var(--tx);font-size:22px;padding:0 6px 0 0}
+.main{flex:1;overflow-y:auto;padding:12px 14px 20px;-webkit-overflow-scrolling:touch}
+.nav{height:64px;border-top:1px solid var(--line);display:flex;background:#12151b;padding-bottom:env(safe-area-inset-bottom)}
+.nav button{flex:1;background:none;border:0;font-size:10.5px;color:var(--mu);padding-top:8px;position:relative}
+.nav button b{display:block;font-size:20px;margin-bottom:2px;font-weight:400}
+.nav .on{color:var(--org)}
+.nav .bd{position:absolute;top:3px;left:54%;background:var(--red);color:#fff;font-size:10px;border-radius:9px;padding:1px 5px;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.h{font-size:12.5px;color:var(--mu);margin:2px 2px 8px;text-transform:uppercase;letter-spacing:.5px;font-weight:600}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left;color:var(--tx)}
+.k b{font-size:28px;display:block}.k span{font-size:12px;color:var(--mu)}
+.k.r{border-color:#5a1a25;background:linear-gradient(180deg,#2a1117,#181b22)}.k.r b{color:#ff5b73}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.row:last-child{border:0}
+.pill{font-size:11px;padding:3px 8px;border-radius:20px;background:var(--card2);color:var(--mu);white-space:nowrap}
+.pill.g{background:var(--grn2);color:var(--grn)}.pill.r{background:var(--red2);color:#ff6b80}.pill.o{background:#33220f;color:var(--org)}
+.btn{display:block;width:100%;border:0;border-radius:11px;padding:12px;font-size:14px;font-weight:700;color:#fff;background:var(--blu);text-align:center}
+.btn:active{filter:brightness(.85)}
+.btn.r{background:var(--red)}.btn.g{background:#16a34a}.btn.o{background:var(--org)}.btn.gh{background:var(--card2);color:var(--tx);border:1px solid var(--line)}
+.btn:disabled{opacity:.45}
+.two{display:flex;gap:8px;margin-top:10px}.two .btn{font-size:12.5px;padding:11px 6px}
+.blq{border-color:#6b1d2a;background:linear-gradient(180deg,#26121a,#181b22)}
+.blq .t{font-size:18px;font-weight:800;letter-spacing:.5px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:5px 8px;font-size:13px;margin:9px 0}
+.kv i{font-style:normal;color:var(--mu)}
+.arrow{color:var(--grn);font-weight:700}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.tg:last-child{border:0}
+.tg.link{cursor:pointer}
+.sw{width:44px;height:26px;border-radius:20px;background:#3a3f4b;position:relative;border:0;flex:none}
+.sw:after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on{background:var(--grn)}.sw.on:after{left:21px}
+.step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.step button{width:36px;background:var(--card2);border:0;color:var(--tx);padding:6px 0;font-size:17px}.step b{width:38px;text-align:center}
+.seg{display:flex;background:var(--card2);border-radius:10px;padding:3px;font-size:12.5px;flex:none}.seg button{padding:6px 10px;border-radius:8px;color:var(--mu);background:none;border:0}.seg .on{background:var(--org);color:#fff;font-weight:700}
+select.sel{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:7px 8px;font-size:13px;max-width:200px}
+textarea.ta{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;line-height:1.5;min-height:180px}
+.page{padding:10px 0;border-bottom:1px solid var(--line)}.page:last-child{border:0}
+.page .hd{display:flex;justify-content:space-between;align-items:center}
+.page b{font-size:14px}.page .c{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chip{font-size:11.5px;background:var(--card2);border:1px solid var(--line);padding:3px 8px;border-radius:20px}
+.chip.hit{border-color:var(--org);color:var(--org)}
+.ico{background:none;border:0;color:var(--mu);font-size:15px;padding:4px 6px}
+.srch{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:11px 12px;font-size:13.5px;margin-bottom:10px;outline:0}
+.ev{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}.ev:last-child{border:0}
+.ev .d{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none}
+.ev small{color:var(--mu);display:block;font-size:11.5px;margin-top:2px}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}.tabs button{font-size:12px;padding:7px 11px;border-radius:20px;background:var(--card2);color:var(--mu);border:0;white-space:nowrap}.tabs .on{background:var(--org);color:#fff;font-weight:700}
+.inp{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:14px;margin:6px 0 14px;outline:0}
+label{font-size:12.5px;color:var(--mu)}
+.bar{display:flex;align-items:flex-end;gap:4px;height:80px;margin-top:8px}.bar div{flex:1;background:var(--red);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.bar div.z{background:var(--line)}
+.bx{display:flex;gap:4px;font-size:9.5px;color:var(--mu);margin-top:3px}.bx span{flex:1;text-align:center}
+.empty{text-align:center;color:var(--mu);padding:40px 10px;font-size:14px;line-height:1.6}
+.empty b{display:block;font-size:40px;margin-bottom:6px}
+.note{font-size:12.5px;color:var(--mu);line-height:1.5}
+.err{background:var(--red2);color:#ff8b9b;border-radius:11px;padding:10px 12px;font-size:13px;margin-bottom:10px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#2b303b;color:#fff;padding:10px 16px;border-radius:12px;font-size:13.5px;box-shadow:0 6px 20px #0008;display:none;max-width:90%;text-align:center;z-index:9}
+.busy{opacity:.55;pointer-events:none}
+.muted{opacity:.6}
+.sp{display:inline-block;width:12px;height:12px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:r .7s linear infinite;vertical-align:-2px}
+@keyframes r{to{transform:rotate(360deg)}}
+</style></head><body>
+<div id="app"></div><div id="toast"></div>
+<script>window.SG = {};</script>
+<script src="sound.js"></script>
+<script>
+'use strict';
+const $ = (s, el) => (el || document).querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('sg_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('sg_' + k, JSON.stringify(v)); } catch (e) { /* rien */ } }
+};
+let cfg = store.get('cfg', null);           // { url, key, sup }
+let data = store.get('data', null);         // last « etat »
+let tab = 'accueil', sub = null;            // sub : 'villes' | 'sans' | 'mots' | 'pages'
+let lastOk = 0, loading = false, error = '';
+const pending = {};                         // id -> 'debloquer' | 'exp:<pc>:<onglet>' … (actions sent, waiting)
+let draft = null;                           // Réglages being edited (not yet saved)
+let histF = 'tout', histQ = '', villeQ = '';
+let audio = null;
+
+// ---------------------------------------------------------------- network (Android: Kotlin does the request)
+let cbN = 0; const cbs = {};
+window.__sgcb = (id, ok, text) => { const f = cbs[id]; delete cbs[id]; if (f) f(ok, text); };
+function post(url, body) {
+  return new Promise((res, rej) => {
+    const json = JSON.stringify(body);
+    if (window.SGAndroid && SGAndroid.post) {
+      const id = 'c' + (++cbN);
+      cbs[id] = (ok, text) => { if (!ok) return rej(new Error(text || 'Pas de connexion')); try { res(JSON.parse(text)); } catch (e) { rej(new Error('Réponse illisible : vérifiez l’adresse du Google Sheet')); } };
+      SGAndroid.post(url, json, id);
+    } else {
+      fetch(url, { method: 'POST', body: json }).then((r) => r.text()).then((t) => { try { res(JSON.parse(t)); } catch (e) { rej(new Error('Réponse illisible : vérifiez l’adresse du Google Sheet')); } }, () => rej(new Error('Pas de connexion internet')));
+    }
+  });
+}
+function api(act, c) {
+  c = c || cfg;
+  return post(c.url, { key: c.key, superviseur: c.sup, action: 'app', act });
+}
+
+// ---------------------------------------------------------------- refresh (every 4 s while the app is on screen)
+async function refresh(force) {
+  if (!cfg || loading) return;
+  if (!force && document.visibilityState === 'hidden') return;
+  loading = true;
+  try {
+    const r = await api({ quoi: 'etat' });
+    if (!r || !r.ok) { error = (r && r.error) || 'Erreur du Google Sheet'; if (r && /superviseur|secr/i.test(error)) error += ' — touchez « Déconnexion » dans Réglages pour corriger.'; }
+    else {
+      if (!r.app) error = 'Le Google Sheet a une ancienne version du code (il faut Code.gs 2.2.0).';
+      else { error = ''; notifyNew(r); data = r; lastOk = Date.now(); store.set('data', r); cleanPending(); }
+    }
+  } catch (e) { error = e.message || 'Pas de connexion'; }
+  loading = false;
+  render();
+}
+setInterval(() => refresh(false), 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(true); });
+
+/** A new page blocked since the last refresh: a short vibration + sound (only while the app is open). */
+function notifyNew(r) {
+  if (!data) return;
+  const old = new Set((data.blocages || []).map((b) => b.id));
+  const neuf = (r.blocages || []).filter((b) => !old.has(b.id));
+  if (!neuf.length) return;
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* rien */ }
+  toast('🔒 Nouvelle page bloquée : ' + neuf[0].page + ' (' + neuf[0].code + ')');
+}
+function cleanPending() {
+  const ids = new Set((data.blocages || []).map((b) => 'deb:' + b.id));
+  for (const k of Object.keys(pending)) {
+    if (k.startsWith('deb:') && !ids.has(k)) delete pending[k];
+    if (Date.now() - pending[k] > 45000) delete pending[k];
+  }
+  for (const b of data.bons || []) {
+    const k = 'exp:' + b.pc + ':' + b.onglet;
+    if (pending[k] && (b.fait || /exp[ée]di/i.test(b.etat))) delete pending[k];
+  }
+}
+
+// ---------------------------------------------------------------- UI helpers
+let toastT = 0;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, 2600); }
+const fmtAge = (s) => (s == null ? '' : s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h');
+const hm = (t) => { if (!t) return ''; const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function pcsActifs() {
+  if (!data) return 0;
+  const s = new Set();
+  for (const b of data.bons || []) if (!b.muet) s.add(b.pc);
+  for (const b of data.blocages || []) if (b.age != null && b.age < 90) s.add(b.pc);
+  return s.size;
+}
+function topBar(title, subt, back) {
+  const n = pcsActifs();
+  const stale = !lastOk || Date.now() - lastOk > 20000;
+  return `<div class="top">${back ? '<button class="back" data-a="back">‹</button>' : '<div class="logo">SG</div>'}<div class="tt"><h1>${esc(title)}</h1><small>${esc(subt)}</small></div>
+  <div class="live ${stale ? 'off' : ''}" data-a="refresh">${stale ? (loading ? '<span class="sp"></span>' : '⟳ Hors ligne') : '● ' + n + ' PC actif' + (n > 1 ? 's' : '')}</div></div>`;
+}
+function nav() {
+  const nb = data ? (data.blocages || []).filter((b) => !pending['deb:' + b.id]).length : 0;
+  return `<div class="nav">${[['accueil', '🏠', 'Accueil'], ['blocages', '🔒', 'Blocages', nb], ['bons', '📦', 'Bons'], ['historique', '🕘', 'Historique'], ['reglages', '⚙️', 'Réglages']]
+    .map(([k, i, l, b]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><b>${i}</b>${l}${b ? `<span class="bd">${b}</span>` : ''}</button>`).join('')}</div>`;
+}
+const errBox = () => (error ? `<div class="err">⚠️ ${esc(error)}</div>` : '');
+const maj = () => (data ? 'mis à jour ' + (data.heure || '') : 'chargement…');
+
+// ---------------------------------------------------------------- screens
+function vConnexion() {
+  const c = cfg || store.get('cfgDraft', {}) || {};
+  return `<div class="main" style="padding:40px 22px">
+  <div style="text-align:center;margin-bottom:26px"><div class="logo" style="width:72px;height:72px;font-size:28px;margin:0 auto 12px;border-radius:20px">SG</div>
+  <h1 style="font-size:22px">Sonicod Scan Guard</h1><div style="color:var(--mu);font-size:13px;margin-top:4px">Le superviseur, depuis le téléphone</div></div>
+  ${errBox()}
+  <label>Adresse du Google Sheet (URL …/exec)</label><input class="inp" id="cUrl" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(c.url || '')}" autocapitalize="off" autocorrect="off">
+  <label>Clé secrète (onglet Installation, B3)</label><input class="inp" id="cKey" type="password" value="${esc(c.key || '')}">
+  <label>Clé superviseur (onglet Installation, B16)</label><input class="inp" id="cSup" type="password" value="${esc(c.sup || '')}">
+  <button class="btn o" data-a="connect" id="cBtn">Connexion</button>
+  <p class="note" style="margin-top:16px">Les mêmes informations que dans Scan Guard (Paramètres › Google Sheet) sur le PC du superviseur.</p></div>`;
+}
+function vAccueil() {
+  const d = data || {}; const j = d.jour || {};
+  const blq = (d.blocages || []).length, bons = (d.bons || []).filter((b) => !b.vide && !b.fait).length;
+  const h = new Array(24).fill(0);
+  for (const e of j.liste || []) if (e.type === 'Erreur') h[new Date(e.t).getHours()]++;
+  let a = h.findIndex((x) => x), z = 23 - [...h].reverse().findIndex((x) => x);
+  if (a < 0) { a = 8; z = 20; } a = Math.max(0, Math.min(a, 8)); z = Math.max(z, Math.min(23, a + 11));
+  const hs = h.slice(a, z + 1), mx = Math.max(1, ...hs);
+  const livs = (j.livreurs || []).slice(0, 6);
+  const pcs = d.pcs || [];
+  const ajour = pcs.filter((p) => p.ajour).length;
+  return topBar('Sonicod Scan Guard', (j.date || '') + ' · ' + maj()) + `<div class="main">${errBox()}
+  <div class="kpis"><button class="k ${blq ? 'r' : ''}" data-tab="blocages"><b>${blq}</b><span>🔒 Pages bloquées (livreur)</span></button><button class="k" data-tab="bons"><b>${bons}</b><span>📦 Bons ouverts</span></button>
+  <button class="k" data-tab="historique" data-f="erreurs"><b>${j.erreurs || 0}</b><span>❌ Erreurs aujourd’hui</span></button><button class="k" data-tab="historique" data-f="doubles"><b>${j.doubles || 0}</b><span>🔁 Doubles aujourd’hui</span></button></div>
+  <div class="card"><div class="h">Erreurs par heure</div><div class="bar">${hs.map((v) => `<div class="${v ? '' : 'z'}" style="height:${v ? Math.max(6, v / mx * 100) : 3}%"></div>`).join('')}</div>
+  <div class="bx">${hs.map((v, i) => `<span>${(a + i) % 2 ? '' : (a + i) + 'h'}</span>`).join('')}</div></div>
+  <div class="card"><div class="h">Livreurs avec le plus d’erreurs</div>${livs.length ? livs.map((l) => `<div class="row"><span>${esc(l.livreur || '—')}</span><span><span class="pill r">${l.erreurs} err.</span> <span class="pill o">${l.doubles} dbl.</span></span></div>`).join('') : '<div class="note">Aucune erreur aujourd’hui 👍</div>'}</div>
+  <div class="card" style="padding:4px 12px"><div class="tg link" data-tab="reglages"><span>⚙️ Réglages de tous les PC</span><span class="pill ${d.reglages ? (ajour === pcs.length ? 'g' : 'o') : ''}">${d.reglages ? (pcs.length ? (ajour === pcs.length ? '✓ ' : '⏳ ') + ajour + '/' + pcs.length + ' à jour' : 'communs') : 'chaque PC les siens'}</span></div>
+  <div class="tg"><span>🕐 Blocages aujourd’hui (3 erreurs)</span><span class="pill">${j.blocages || 0}</span></div></div>
+  </div>` + nav();
+}
+function vBlocages() {
+  const l = (data && data.blocages) || [];
+  return topBar('Pages bloquées', 'Erreur livreur · ' + maj()) + `<div class="main">${errBox()}
+  ${l.length ? l.map((b) => {
+    const p = pending['deb:' + b.id];
+    return `<div class="card blq ${p ? 'muted' : ''}"><div style="display:flex;justify-content:space-between;gap:6px"><span class="pill r">🔒 BLOQUÉE ${b.depuis ? 'depuis ' + fmtAge(Math.round((Date.now() - b.depuis) / 1000)) : ''}</span><span class="pill">${esc(b.poste)}</span></div>
+    <div class="kv"><i>Page bloquée</i><b>${esc(b.page)}</b><i>Tracking</i><span class="t">${esc(b.code)}</span>${b.va ? `<i>Va à</i><span class="arrow">➜ ${esc(b.va)}</span>` : ''}${b.city ? `<i>City</i><span>${esc(b.city)}</span>` : ''}</div>
+    <div class="two"><button class="btn gh" data-a="copy" data-v="${esc(b.code)}">📋 Copier</button><button class="btn g" data-a="deb" data-id="${esc(b.id)}" ${p ? 'disabled' : ''}>${p ? '<span class="sp"></span> Déblocage…' : '🔓 Débloquer'}</button></div></div>`;
+  }).join('') : '<div class="empty"><b>✅</b>Aucune page bloquée.<br>Quand un dri ferme une « Erreur livreur », sa page apparaît ici.</div>'}
+  <div class="card note">ℹ️ « Débloquer » ouvre la page sur le PC en quelques secondes (comme la case « Débloquer » du Google Sheet). Le colis va dans « Rescannez-les ».</div>
+  </div>` + nav();
+}
+function vBons() {
+  const l = ((data && data.bons) || []).filter((b) => !b.vide || b.colis);
+  const ouverts = l.filter((b) => !b.fait);
+  return topBar('Bons ouverts', 'Tous les PC · ' + ouverts.length + ' bon' + (ouverts.length > 1 ? 's' : '') + ' · ' + maj()) + `<div class="main">${errBox()}
+  ${ouverts.length ? `<button class="btn o" style="margin-bottom:10px" data-a="tous" ${pending.tous ? 'disabled' : ''}>${pending.tous ? '<span class="sp"></span> Envoi…' : '🚚 Expédier tous les bons maintenant'}</button>` : ''}
+  ${l.length ? l.map((b) => {
+    const k = b.pc + ':' + b.onglet, pe = pending['exp:' + k], pf = pending['fer:' + k];
+    const ne = (b.erreurs || []).length;
+    const st = b.fait ? `<span class="pill ${/✅/.test(b.etat) ? 'g' : 'r'}">${esc(b.etat)}</span>` : ne ? `<span class="pill r">${ne} erreur${ne > 1 ? 's' : ''} pas fermée${ne > 1 ? 's' : ''}</span>` : '<span class="pill g">✓ aucune erreur</span>';
+    return `<div class="card ${b.muet ? 'muted' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b style="font-size:15px">${esc(b.livreur || '—')}</b>${st}</div>
+    <div style="font-size:12.5px;color:var(--mu);margin-top:4px">${esc(b.poste)} · <b style="color:var(--tx)">${b.colis == null ? '?' : b.colis} colis</b> · ${b.muet ? '⏸ PC muet depuis ' + fmtAge(b.age) : 'vu il y a ' + fmtAge(b.age)}</div>
+    ${!b.fait && b.etat && !/^🟢/.test(b.etat) ? `<div style="font-size:12px;color:var(--org);margin-top:6px">${esc(b.etat)}</div>` : ''}
+    ${ne ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${b.erreurs.slice(0, 8).map((e) => `<span class="chip">${esc(e[1] || '')}</span>`).join('')}</div>` : ''}
+    ${b.fait ? '' : `<div class="two"><button class="btn ${ne ? 'r' : 'gh'}" data-a="fer" data-k="${esc(k)}" ${ne && !pf && b.peut ? '' : 'disabled'}>${pf ? '<span class="sp"></span> Envoi…' : '✖ Fermer les erreurs'}</button>
+    <button class="btn" data-a="exp" data-k="${esc(k)}" ${pe || b.expedier ? 'disabled' : ''}>${pe || b.expedier ? '<span class="sp"></span> Expédition…' : '📤 Expédier Tout Colis'}</button></div>`}</div>`;
+  }).join('') : '<div class="empty"><b>📦</b>Aucun bon ouvert pour le moment.</div>'}
+  ${(data && data.expedies || []).length ? `<div class="h" style="margin-top:14px">Expédiés aujourd’hui</div><div class="card" style="padding:4px 12px">${data.expedies.slice(0, 15).map((e) => `<div class="row"><span>${esc(e.livreur || e.page || '—')}<br><small style="color:var(--mu)">${esc(e.poste)}</small></span><span class="pill g">${hm(e.t)}</span></div>`).join('')}</div>` : ''}
+  </div>` + nav();
+}
+function vHistorique() {
+  const j = (data && data.jour) || {};
+  const q = histQ.trim().toLowerCase();
+  const l = (j.liste || []).filter((e) => {
+    if (histF === 'erreurs' && e.type !== 'Erreur') return false;
+    if (histF === 'doubles' && e.type !== 'Double') return false;
+    if (histF === 'livreur' && !/livreur/i.test(e.msg)) return false;
+    if (histF === 'ouvertes' && e.fermee) return false;
+    return !q || [e.code, e.msg, e.livreur, e.poste, e.ville].join(' ').toLowerCase().includes(q);
+  });
+  return topBar('Historique du jour', (j.date || '') + ' · ' + (j.liste || []).length + ' lignes') + `<div class="main">${errBox()}
+  <input class="srch" id="hq" placeholder="🔍 Chercher un tracking, un livreur…" value="${esc(histQ)}">
+  <div class="tabs">${[['tout', 'Tout'], ['erreurs', 'Erreurs'], ['doubles', 'Doubles'], ['livreur', 'Livreur'], ['ouvertes', 'Pas fermées']].map(([k, t]) => `<button data-f="${k}" class="${histF === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  ${l.length ? `<div class="card" style="padding:4px 12px">${l.slice(0, 150).map((e) => `<div class="ev"><span class="d" style="background:${e.type === 'Double' ? 'var(--org)' : 'var(--red)'}"></span><div style="flex:1;min-width:0"><b>${esc(e.code || '—')}</b> <span style="color:var(--mu);font-size:12px">${esc(e.h)}</span><br>${esc(String(e.msg || '').replace(/^[\s:]+/, ''))}<small>${esc([e.livreur, e.poste].filter(Boolean).join(' · '))}</small></div><span class="pill ${e.fermee ? 'g' : 'r'}" style="align-self:center">${e.fermee ? 'fermée' : 'pas fermée'}</span></div>`).join('')}</div>` : '<div class="empty"><b>🕘</b>Rien à montrer.</div>'}
+  </div>` + nav();
+}
+
+// Réglages
+const SONS = (window.SG && SG.MIS_SOUNDS) || [['critique', 'Alerte critique']];
+const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [] };
+function regActuels() { return Object.assign({}, DEF, (data && data.reglages && data.reglages.r) || {}); }
+function ensureDraft() { if (!draft) draft = JSON.parse(JSON.stringify(regActuels())); return draft; }
+const dirty = () => draft && JSON.stringify(draft) !== JSON.stringify(regActuels());
+function vReglages() {
+  const r = ensureDraft();
+  const central = !!(data && data.reglages);
+  const sw = (k, t) => `<div class="tg"><span>${t}</span><button class="sw ${r[k] ? 'on' : ''}" data-sw="${k}"></button></div>`;
+  return topBar('Réglages de tous les PC', central ? 'Chaque PC les prend en 1 min' : 'Pas encore de règles communes') + `<div class="main">${errBox()}
+  <div class="card" style="padding:4px 12px">
+  <div class="tg"><span>Erreurs avant blocage</span><div class="step"><button data-th="-1">−</button><b>${r.threshold}</b><button data-th="1">+</button></div></div>
+  <div class="tg"><span>Comptage</span><div class="seg"><button data-mode="total" class="${r.mode !== 'consecutive' ? 'on' : ''}">Total</button><button data-mode="consecutive" class="${r.mode === 'consecutive' ? 'on' : ''}">Consécutives</button></div></div>
+  ${sw('sound', 'Sons forts (bips, sirène)')}${sw('voice', 'Message vocal en français')}${sw('reminder', 'Rappel toutes les 20 s')}${sw('countServerErrors', 'Compter erreurs serveur / réseau')}
+  <div class="tg"><span>Son « Erreur livreur »</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="misSound">${SONS.map(([v, l]) => `<option value="${v}" ${r.misSound === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="play">▶</button></span></div></div>
+  <div class="card" style="padding:4px 12px">
+  <div class="tg link" data-sub="villes"><span>🏙️ Villes de chaque page</span><span class="pill">${r.regions.length} pages ›</span></div>
+  <div class="tg link" data-sub="sans"><span>🚫 Pages sans blocage livreur</span><span class="pill">${r.noMisPages.length ? r.noMisPages.length + ' ›' : 'vide ›'}</span></div>
+  <div class="tg link" data-sub="mots"><span>🔤 Mots qui signalent une erreur</span><span class="pill">${r.keywords.length} mots ›</span></div>
+  <div class="tg link" data-sub="pages"><span>🌐 Pages surveillées</span><span class="pill">${r.pages.length ? r.pages.length + ' ›' : 'toutes ›'}</span></div></div>
+  <button class="btn g" data-a="save" ${dirty() || !central ? '' : 'disabled'}>${pending.save ? '<span class="sp"></span> Enregistrement…' : '💾 Enregistrer pour tous les PC'}</button>
+  ${dirty() ? '<button class="btn gh" style="margin-top:8px" data-a="annuler">Annuler les changements</button>' : ''}
+  ${(data && data.pcs || []).length ? `<div class="h" style="margin-top:16px">Les PC</div><div class="card" style="padding:4px 12px">${data.pcs.map((p) => `<div class="row"><span>${esc(p.poste)}</span><span class="pill ${p.ajour ? 'g' : 'o'}">${p.ajour ? '✓ à jour' : '⏳ pas encore'}</span></div>`).join('')}</div>` : ''}
+  <button class="btn gh" style="margin-top:18px" data-a="logout">Déconnexion</button>
+  <p class="note" style="margin-top:10px;text-align:center">Scan Guard téléphone · Google Sheet ${esc((data && data.script) || '?')}</p>
+  </div>` + nav();
+}
+const SUBS = {
+  sans: ['Pages sans blocage « Erreur livreur »', 'noMisPages', 'Une page par ligne (ex. Sud). Sur ces pages une erreur livreur ne bloque pas. Vide = toutes les pages bloquent.'],
+  mots: ['Mots qui signalent une erreur', 'keywords', 'Un mot par ligne. Gardez au moins « erreur ».'],
+  pages: ['Pages surveillées', 'pages', 'Un morceau d’adresse par ligne. Vide = toutes les pages Sonicod.']
+};
+function vSub() {
+  const r = ensureDraft();
+  if (sub === 'villes') return vVilles();
+  const [t, k, n] = SUBS[sub];
+  return topBar(t, 'Réglages de tous les PC', true) + `<div class="main"><p class="note" style="margin-bottom:8px">${n}</p>
+  <textarea class="ta" id="subTa">${esc(r[k].join('\n'))}</textarea>
+  <button class="btn o" style="margin-top:10px" data-a="back">✓ OK</button>
+  <p class="note" style="margin-top:8px">Puis « Enregistrer pour tous les PC ».</p></div>` + nav();
+}
+function parseLine(l) { const m = /^([^=]+?)\s*=\s*(.*)$/.exec(l); return m ? { p: m[1].trim(), c: m[2].split(',').map((x) => x.trim()).filter(Boolean) } : { p: l.trim(), c: [] }; }
+function vVilles() {
+  const r = ensureDraft();
+  const q = villeQ.trim().toLowerCase();
+  const items = r.regions.map((l, i) => Object.assign(parseLine(l), { i })).filter((x) => !q || x.p.toLowerCase().includes(q) || x.c.some((c) => c.toLowerCase().includes(q)));
+  return topBar('Villes de chaque page', 'Erreur livreur · la bonne fenêtre', true) + `<div class="main">
+  <input class="srch" id="vq" placeholder="🔍 Chercher une ville (ex. Bouskoura)" value="${esc(villeQ)}">
+  <div class="card" style="padding:4px 12px">${items.length ? items.map((x) => `<div class="page"><div class="hd"><b>${esc(x.p)}</b><span><span style="color:var(--mu);font-size:12px">${x.c.length}</span><button class="ico" data-a="vedit" data-i="${x.i}">✏️</button><button class="ico" data-a="vdel" data-i="${x.i}">🗑</button></span></div>
+  <div class="c">${x.c.map((c) => `<span class="chip ${q && c.toLowerCase().includes(q) ? 'hit' : ''}">${esc(c)}</span>`).join('')}</div></div>`).join('') : '<div class="note" style="padding:12px 0">Aucune page avec cette ville.</div>'}</div>
+  <button class="btn gh" data-a="vadd">➕ Ajouter une page</button>
+  <p class="note" style="margin-top:10px">Les PC ajoutent aussi les villes et Hubs qu’ils apprennent. Puis « Enregistrer pour tous les PC ».</p></div>` + nav();
+}
+function vEdit() {
+  const r = ensureDraft();
+  const x = editI >= 0 ? parseLine(r.regions[editI]) : { p: '', c: [] };
+  return topBar(editI >= 0 ? 'Modifier ' + x.p : 'Nouvelle page', 'Villes de chaque page', true) + `<div class="main">
+  <label>Nom de la page (ex. FES)</label><input class="inp" id="eP" value="${esc(x.p)}" autocapitalize="characters">
+  <label>Villes et Hubs (une par ligne, ou séparées par des virgules)</label><textarea class="ta" id="eC" style="min-height:260px">${esc(x.c.join('\n'))}</textarea>
+  <button class="btn o" style="margin-top:10px" data-a="esave">✓ OK</button></div>` + nav();
+}
+let editI = null;
+
+// ---------------------------------------------------------------- render + events
+function render() {
+  const el = $('#app');
+  const st = $('.main') ? $('.main').scrollTop : 0;
+  const ae = document.activeElement, aid = ae && ae.id, pos = ae && ae.selectionStart;
+  if (aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
+  let h;
+  if (!cfg) h = vConnexion();
+  else if (editI !== null) h = vEdit();
+  else if (sub) h = vSub();
+  else h = { accueil: vAccueil, blocages: vBlocages, bons: vBons, historique: vHistorique, reglages: vReglages }[tab]();
+  el.innerHTML = h;
+  if ($('.main') && prevView === view()) $('.main').scrollTop = st;
+  prevView = view();
+  if (aid && $('#' + aid)) { const n = $('#' + aid); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* rien */ } }
+}
+let prevView = '';
+const view = () => (cfg ? tab + '|' + (sub || '') + '|' + editI : 'login');
+
+function saveSub() {
+  if (sub && SUBS[sub] && $('#subTa')) draft[SUBS[sub][1]] = $('#subTa').value.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+function goBack() {
+  if (editI !== null) { editI = null; render(); return true; }
+  if (sub) { saveSub(); sub = null; render(); return true; }
+  if (tab !== 'accueil') { tab = 'accueil'; render(); return true; }
+  return false;
+}
+window.sgBack = () => goBack();   // Android back button
+
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'hq') { histQ = e.target.value; render(); }
+  if (e.target.id === 'vq') { villeQ = e.target.value; render(); }
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'misSound') { ensureDraft().misSound = e.target.value; render(); } });
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-tab],[data-a],[data-f],[data-sw],[data-th],[data-mode],[data-sub]');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.tab) { tab = d.tab; sub = null; editI = null; if (d.f) histF = d.f; render(); $('.main') && ($('.main').scrollTop = 0); return; }
+  if (d.f) { histF = d.f; render(); return; }
+  if (d.sw) { ensureDraft()[d.sw] = !draft[d.sw]; render(); return; }
+  if (d.th) { const r = ensureDraft(); r.threshold = Math.min(50, Math.max(1, r.threshold + Number(d.th))); render(); return; }
+  if (d.mode) { ensureDraft().mode = d.mode; render(); return; }
+  if (d.sub) { sub = d.sub; render(); return; }
+  const a = d.a;
+  if (a === 'back') { goBack(); return; }
+  if (a === 'refresh') { refresh(true); return; }
+  if (a === 'connect') return connect();
+  if (a === 'copy') { copy(d.v); return; }
+  if (a === 'deb') return debloquer(d.id);
+  if (a === 'exp' || a === 'fer') return bonAction(a, d.k);
+  if (a === 'tous') {
+    if (!confirm('Expédier tous les bons ouverts maintenant ?')) return;
+    pending.tous = Date.now(); render();
+    try { const r = await api({ quoi: 'tous' }); toast(r.ok ? '🚚 ' + (r.bilan ? r.bilan.n : '') + ' bon(s) envoyé(s) aux PC' : '⚠️ ' + (r.error || 'Erreur')); } catch (x) { toast('⚠️ ' + x.message); }
+    delete pending.tous; refresh(true); return;
+  }
+  if (a === 'play') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.mis(ensureDraft().misSound); } catch (x) { /* rien */ } return; }
+  if (a === 'annuler') { draft = null; render(); return; }
+  if (a === 'save') return saveReglages();
+  if (a === 'logout') { if (confirm('Se déconnecter du Google Sheet ?')) { store.set('cfgDraft', cfg); cfg = null; data = null; store.set('cfg', null); store.set('data', null); draft = null; render(); } return; }
+  if (a === 'vedit') { editI = Number(d.i); render(); return; }
+  if (a === 'vadd') { editI = -1; render(); return; }
+  if (a === 'vdel') { const r = ensureDraft(); const x = parseLine(r.regions[Number(d.i)]); if (confirm('Supprimer la page ' + x.p + ' ?')) { r.regions.splice(Number(d.i), 1); render(); } return; }
+  if (a === 'esave') {
+    const p = $('#eP').value.trim().toUpperCase(), c = $('#eC').value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+    if (!p) { toast('Écrivez le nom de la page'); return; }
+    const line = p + ' = ' + [...new Set(c)].join(', ');
+    const r = ensureDraft();
+    if (editI >= 0) r.regions[editI] = line; else r.regions.push(line);
+    editI = null; render(); toast('✓ N’oubliez pas « Enregistrer pour tous les PC »'); return;
+  }
+});
+
+async function connect() {
+  let url = $('#cUrl').value.trim(); const key = $('#cKey').value.trim(), sup = $('#cSup').value.trim();
+  if (!/^https?:\/\/\S+$/.test(url)) { error = 'Collez l’adresse …/exec du Google Sheet.'; return render(); }
+  const c = { url, key, sup };
+  store.set('cfgDraft', c);
+  $('#cBtn').innerHTML = '<span class="sp"></span> Connexion…'; $('#cBtn').disabled = true;
+  try {
+    const r = await api({ quoi: 'etat' }, c);
+    if (r && r.ok && r.app) { cfg = c; store.set('cfg', c); data = r; store.set('data', r); lastOk = Date.now(); error = ''; tab = 'accueil'; }
+    else error = r && r.ok ? 'Le Google Sheet a une ancienne version du code (il faut Code.gs 2.2.0).' : ((r && r.error) || 'Connexion refusée');
+  } catch (x) { error = x.message; }
+  render();
+}
+function copy(v) {
+  try { if (window.SGAndroid && SGAndroid.copy) SGAndroid.copy(v); else navigator.clipboard.writeText(v); toast('📋 ' + v + ' — Copié'); } catch (e) { toast(v); }
+}
+async function debloquer(id) {
+  const k = 'deb:' + id; pending[k] = Date.now(); render();
+  try {
+    const r = await api({ quoi: 'debloquer', id });
+    if (r.ok) toast('🔓 Envoyé : la page s’ouvre sur le PC dans quelques secondes');
+    else { toast(r.parti ? '✓ ' + r.error : '⚠️ ' + (r.error || 'Erreur')); if (!r.parti) delete pending[k]; }
+  } catch (x) { delete pending[k]; toast('⚠️ ' + x.message); }
+  render(); setTimeout(() => refresh(true), 1500); setTimeout(() => refresh(true), 4500);
+}
+async function bonAction(a, k) {
+  const [pc, onglet] = k.split(':');
+  const b = (data.bons || []).find((x) => x.pc === pc && x.onglet === onglet);
+  const pk = a + ':' + k; pending[pk] = Date.now(); render();
+  try {
+    const act = a === 'exp' ? { quoi: 'expedier', pc, onglet } : { quoi: 'fermer', pc, onglet, ids: ((b && b.erreurs) || []).map((e) => e[0]).filter(Boolean) };
+    const r = await api(act);
+    if (r.ok) {
+      toast(a === 'exp' ? '📤 Envoyé : le PC expédie dans quelques secondes' : '✖ Envoyé : le PC ferme les erreurs');
+      if (r.bon) { const i = data.bons.findIndex((x) => x.pc === pc && x.onglet === onglet); if (i >= 0) data.bons[i] = r.bon; }
+    } else { delete pending[pk]; toast('⚠️ ' + (r.error || 'Erreur')); }
+  } catch (x) { delete pending[pk]; toast('⚠️ ' + x.message); }
+  if (a === 'fer') setTimeout(() => { delete pending[pk]; }, 6000);
+  render(); setTimeout(() => refresh(true), 2000); setTimeout(() => refresh(true), 5000);
+}
+async function saveReglages() {
+  const r = ensureDraft();
+  if (!r.keywords.length) { toast('Gardez au moins un mot (ex. « erreur »)'); return; }
+  pending.save = Date.now(); render();
+  try {
+    const res = await api({ quoi: 'reglages', r });
+    if (res.ok) { if (data) { data.reglages = res.reglages; if (res.pcs) data.pcs = res.pcs; } draft = null; toast('💾 Enregistré : chaque PC les prend dans la minute'); }
+    else toast('⚠️ ' + (res.error || 'Erreur'));
+  } catch (x) { toast('⚠️ ' + x.message); }
+  delete pending.save; render();
+}
+
+if (cfg && data) lastOk = 0;
+render();
+refresh(true);
+</script></body></html>
