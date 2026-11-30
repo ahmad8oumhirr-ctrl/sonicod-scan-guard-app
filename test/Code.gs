@@ -1,6 +1,8 @@
 /**
- * Sonicod Scan Guard → Google Sheet  (script v2.2.0)
+ * Sonicod Scan Guard → Google Sheet  (script v2.2.1)
  *
+ * 2.2.1 : Réglages « 📦 Scanner la mika en entrant dans une fenêtre » (Scan Guard 1.9.8) : l’application téléphone
+ *    l’enregistre pour tous les PC (avant, le Sheet l’oubliait et le bouton revenait sur « non »).
  * 2.2.0 : l’application Android « Scan Guard » du superviseur (clé superviseur) : bons ouverts (Fermer, Expédier),
  *    pages bloquées « Erreur livreur » (Débloquer), historique du jour, Réglages de tous les PC (avec le son
  *    « Erreur livreur » et les pages sans blocage). « Débloquer » (application ou case du Sheet) sonne le PC : la page
@@ -39,7 +41,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.2.0';
+var SCRIPT = '2.2.1';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -88,7 +90,8 @@ var REG_CHAMPS = [
   ['pages', 'Pages surveillées (un morceau d’adresse par ligne ; vide = toutes les pages Sonicod)'],
   ['regions', 'Villes de chaque page « Erreur livreur » (une ligne par page : RABAT = Rabat, Kénitra, Temara ; vide = chaque PC garde les siennes)'],
   ['misSound', 'Son « Erreur livreur » (critique, pro, annonce, alarme, sirene, urgence, klaxon, cloche, bips, erreur ; vide = chaque PC garde le sien)'],
-  ['noMisPages', 'Pages sans blocage « Erreur livreur » (une par ligne ; vide = aucune)']
+  ['noMisPages', 'Pages sans blocage « Erreur livreur » (une par ligne ; vide = aucune)'],
+  ['mika', 'Scanner la mika en entrant dans une fenêtre (oui / non ; vide = chaque PC garde le sien)']
 ];
 // La version et le tableau des PC viennent après les règles (un onglet fait avant 2.2.0 reçoit 2 lignes : regMigre_).
 var REG_VER = REG_L1 + REG_CHAMPS.length;
@@ -1596,6 +1599,7 @@ function reglages_(ss) {
   if (kw.length) r.keywords = kw; // sans mots : chaque PC garde les siens
   var son = String(v[9] ? v[9][0] : '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (SONS_MIS.indexOf(son) >= 0) r.misSound = son; // vide : chaque PC garde le sien
+  if (v[11] && String(v[11][0]).trim() !== '') r.mika = oui_(v[11][0]); // vide : chaque PC garde le sien
   if (v[10]) r.noMisPages = String(v[10][0] || '').split(/\n+/).map(function (x) { return x.replace(/\s+/g, ' ').trim().slice(0, 4000); }).filter(Boolean).slice(0, 50);
   return { v: ver, r: r };
 }
@@ -1633,7 +1637,7 @@ function reglagesSet_(ss, a, now, tz) {
   var sans = (Array.isArray(r.noMisPages) ? r.noMisPages : []).map(function (x) { return texte_(x, 4000); }).filter(Boolean).slice(0, 50);
   sh.getRange(REG_L1, 2, REG_CHAMPS.length, 1).setValues([
     [th], [r.mode === 'consecutive' ? 'Consécutives' : 'Total'], [r.sound !== false], [r.voice !== false], [r.reminder !== false],
-    [r.countServerErrors !== false], [kw.join('\n')], [pages.join('\n')], [villes.join('\n')], [son], [sans.join('\n')]
+    [r.countServerErrors !== false], [kw.join('\n')], [pages.join('\n')], [villes.join('\n')], [son], [sans.join('\n')], [r.mika === true]
   ]);
   sh.getRange(REG_VER, 2).setValue(versionSuivante_(sh, now));
   sh.getRange(2, 1).setValue('Changés depuis Scan Guard (' + (texte_(a.poste, 60) || 'PC du superviseur') + ') le ' + quand + '. Chaque PC les prend dans la minute.');

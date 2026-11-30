@@ -107,7 +107,7 @@ if True:
     check('Expédier → asked in the Sheet', 'Envoyé au PC' in json.dumps(bons, ensure_ascii=False) or 'Expédi' in pg.inner_text('body'), json.dumps(bons, ensure_ascii=False)[:400])
     shot('07-expedier')
     pg.click('[data-tab=reglages]'); time.sleep(0.5)
-    pg.click('[data-th="1"]'); pg.select_option('#misSound', 'sirene')
+    pg.click('[data-th="1"]'); pg.select_option('#misSound', 'sirene'); pg.click('[data-sw=mika]')
     pg.click('[data-sub=villes]'); time.sleep(0.3); shot('08-villes')
     adb('shell', 'input', 'keyevent', '4'); time.sleep(1)
     check('Android back button: villes → Réglages', wait(pg, "document.body.innerText.includes('Enregistrer pour tous les PC')"))
@@ -116,6 +116,7 @@ if True:
     r = post({'key': 'k', 'action': 'reglages', 'pc': 'pcb', 'poste': 'PC B', 'v': 0})
     g = r.get('reglages') or {}
     check('Réglages saved for all PCs (seuil 4, son sirène)', g.get('threshold') == 4 and g.get('misSound') == 'sirene', r)
+    check('Mika switch saved for all PCs (and stays on in the app)', g.get('mika') is True and wait(pg, "!!document.querySelector('[data-sw=mika].on')"), r)
     adb('shell', 'input', 'keyevent', '4'); time.sleep(1)
     check('back: Réglages → Accueil', wait(pg, "document.body.innerText.includes('Pages bloquées (livreur)')"))
     b.close()
