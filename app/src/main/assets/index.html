@@ -269,7 +269,7 @@ function vHistorique() {
 
 // Réglages
 const SONS = (window.SG && SG.MIS_SOUNDS) || [['critique', 'Alerte critique']];
-const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [] };
+const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [], mika: false };
 function regActuels() { return Object.assign({}, DEF, (data && data.reglages && data.reglages.r) || {}); }
 function ensureDraft() { if (!draft) draft = JSON.parse(JSON.stringify(regActuels())); return draft; }
 const dirty = () => draft && JSON.stringify(draft) !== JSON.stringify(regActuels());
@@ -281,7 +281,7 @@ function vReglages() {
   <div class="card" style="padding:4px 12px">
   <div class="tg"><span>Erreurs avant blocage</span><div class="step"><button data-th="-1">−</button><b>${r.threshold}</b><button data-th="1">+</button></div></div>
   <div class="tg"><span>Comptage</span><div class="seg"><button data-mode="total" class="${r.mode !== 'consecutive' ? 'on' : ''}">Total</button><button data-mode="consecutive" class="${r.mode === 'consecutive' ? 'on' : ''}">Consécutives</button></div></div>
-  ${sw('sound', 'Sons forts (bips, sirène)')}${sw('voice', 'Message vocal en français')}${sw('reminder', 'Rappel toutes les 20 s')}${sw('countServerErrors', 'Compter erreurs serveur / réseau')}
+  ${sw('sound', 'Sons forts (bips, sirène)')}${sw('voice', 'Message vocal en français')}${sw('reminder', 'Rappel toutes les 20 s')}${sw('countServerErrors', 'Compter erreurs serveur / réseau')}${sw('mika', '📦 Scanner la mika avant « Expédier »')}
   <div class="tg"><span>Son « Erreur livreur »</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="misSound">${SONS.map(([v, l]) => `<option value="${v}" ${r.misSound === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="play">▶</button></span></div></div>
   <div class="card" style="padding:4px 12px">
   <div class="tg link" data-sub="villes"><span>🏙️ Villes de chaque page</span><span class="pill">${r.regions.length} pages ›</span></div>
