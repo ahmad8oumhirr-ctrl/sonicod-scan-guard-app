@@ -184,6 +184,35 @@
           }
           case 'carillon': stop(); [880, 739.99, 587.33].forEach((f, i) => bell(f, t + i * 0.42, 1.3, 0.55)); return true;
           case 'buzzer': stop(); for (let i = 0; i < (long ? 3 : 2); i++) soft(174.61, t + i * 0.95, 0.7, 0.75, [[1, 1, 'triangle'], [2, 0.3, 'sine'], [3, 0.12, 'sine']]); return true;
+          // v1.9.9 — stronger than the soft ones, gentler than the siren
+          case 'tuut': { // long horn « TUUUUT » (warm, filtered), ×2 / ×1
+            stop();
+            for (let i = 0; i < (long ? 2 : 1); i++) {
+              const t0 = t + i * 1.6;
+              const f = ctx.createBiquadFilter();
+              f.type = 'lowpass'; f.frequency.value = 1900; f.Q.value = 0.7;
+              const m = ctx.createGain();
+              m.gain.setValueAtTime(0.0001, t0);
+              m.gain.exponentialRampToValueAtTime(0.8, t0 + 0.05);
+              m.gain.setValueAtTime(0.8, t0 + 1.15);
+              m.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.3);
+              f.connect(m); m.connect(out);
+              for (const [fr, type, v] of [[392, 'sawtooth', 0.5], [393.5, 'square', 0.3], [196, 'triangle', 0.5]]) {
+                const o = ctx.createOscillator(); const g2 = ctx.createGain();
+                o.type = type; o.frequency.setValueAtTime(fr, t0); g2.gain.value = v;
+                o.connect(g2); g2.connect(f); o.start(t0); o.stop(t0 + 1.35); live.push(o);
+              }
+            }
+            return true;
+          }
+          case 'bip3': stop(); for (let i = 0; i < (long ? 3 : 2); i++) soft(880, t + i * 0.75, 0.5, 0.75, [[1, 0.8, 'square'], [0.5, 0.4, 'triangle']]); return true;
+          case 'klaxon': stop(); for (let i = 0; i < (long ? 3 : 2); i++) { tone(330, t + i * 0.55, 0.42, 'sawtooth', 0.7); tone(415, t + i * 0.55, 0.42, 'sawtooth', 0.45); } return true;
+          case 'alarme': stop(); for (let i = 0; i < (long ? 4 : 2); i++) { soft(1046.5, t + i * 0.7, 0.32, 0.7, [[1, 0.7, 'square'], [2, 0.15, 'sine']]); soft(784, t + i * 0.7 + 0.33, 0.32, 0.7, [[1, 0.7, 'square'], [2, 0.15, 'sine']]); } return true;
+          case 'sonnerie': { // old phone ring: fast trill, 2 rings
+            stop();
+            for (let r = 0; r < (long ? 2 : 1); r++) for (let i = 0; i < 16; i++) { const t0 = t + r * 1.5 + i * 0.05; tone(i % 2 ? 1250 : 1000, t0, 0.045, 'square', 0.5); }
+            return true;
+          }
           default: return this.siren(long ? 5 : 2.2);
         }
       },
@@ -302,7 +331,12 @@
     ['toot2', 'Toot… toot… toot — notes douces'],
     ['gong', 'Gong grave — calme'],
     ['carillon', 'Carillon doux — 3 notes'],
-    ['buzzer', 'Buzzer grave — doux']
+    ['buzzer', 'Buzzer grave — doux'],
+    ['tuut', 'TUUUT — klaxon long (moyen)'],
+    ['bip3', 'Bip… bip… bip — longs (moyen)'],
+    ['klaxon', 'Klaxon ×3 (moyen-fort)'],
+    ['alarme', 'Alarme aigu / grave (moyen-fort)'],
+    ['sonnerie', 'Sonnerie de téléphone (moyen)']
   ];
 
   /** French text-to-speech (best effort; silently does nothing if unavailable). */
