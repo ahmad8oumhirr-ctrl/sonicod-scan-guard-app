@@ -269,7 +269,8 @@ function vHistorique() {
 
 // Réglages
 const SONS = (window.SG && SG.MIS_SOUNDS) || [['critique', 'Alerte critique']];
-const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [], mika: false };
+const SONSB = (window.SG && SG.BLOCK_SOUNDS) || [['sirene', 'Sirène']];
+const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [], mika: false, blockSound: 'sirene' };
 function regActuels() { return Object.assign({}, DEF, (data && data.reglages && data.reglages.r) || {}); }
 function ensureDraft() { if (!draft) draft = JSON.parse(JSON.stringify(regActuels())); return draft; }
 const dirty = () => draft && JSON.stringify(draft) !== JSON.stringify(regActuels());
@@ -282,7 +283,8 @@ function vReglages() {
   <div class="tg"><span>Erreurs avant blocage</span><div class="step"><button data-th="-1">−</button><b>${r.threshold}</b><button data-th="1">+</button></div></div>
   <div class="tg"><span>Comptage</span><div class="seg"><button data-mode="total" class="${r.mode !== 'consecutive' ? 'on' : ''}">Total</button><button data-mode="consecutive" class="${r.mode === 'consecutive' ? 'on' : ''}">Consécutives</button></div></div>
   ${sw('sound', 'Sons forts (bips, sirène)')}${sw('voice', 'Message vocal en français')}${sw('reminder', 'Rappel toutes les 20 s')}${sw('countServerErrors', 'Compter erreurs serveur / réseau')}${sw('mika', '📦 Scanner la mika en entrant dans une fenêtre')}
-  <div class="tg"><span>Son « Erreur livreur »</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="misSound">${SONS.map(([v, l]) => `<option value="${v}" ${r.misSound === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="play">▶</button></span></div></div>
+  <div class="tg"><span>Son « Erreur livreur »</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="misSound">${SONS.map(([v, l]) => `<option value="${v}" ${r.misSound === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="play">▶</button></span></div>
+  <div class="tg"><span>Son du blocage (3 erreurs)</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="blockSound">${SONSB.map(([v, l]) => `<option value="${v}" ${(r.blockSound || 'sirene') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="playb">▶</button></span></div></div>
   <div class="card" style="padding:4px 12px">
   <div class="tg link" data-sub="villes"><span>🏙️ Villes de chaque page</span><span class="pill">${r.regions.length} pages ›</span></div>
   <div class="tg link" data-sub="sans"><span>🚫 Pages sans blocage livreur</span><span class="pill">${r.noMisPages.length ? r.noMisPages.length + ' ›' : 'vide ›'}</span></div>
@@ -366,6 +368,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'vq') { villeQ = e.target.value; render(); }
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'misSound') { ensureDraft().misSound = e.target.value; render(); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'blockSound') { ensureDraft().blockSound = e.target.value; render(); } });
 
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-tab],[data-a],[data-f],[data-sw],[data-th],[data-mode],[data-sub]');
@@ -390,6 +393,7 @@ document.addEventListener('click', async (e) => {
     try { const r = await api({ quoi: 'tous' }); toast(r.ok ? '🚚 ' + (r.bilan ? r.bilan.n : '') + ' bon(s) envoyé(s) aux PC' : '⚠️ ' + (r.error || 'Erreur')); } catch (x) { toast('⚠️ ' + x.message); }
     delete pending.tous; refresh(true); return;
   }
+  if (a === 'playb') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.block(ensureDraft().blockSound || 'sirene', true); } catch (x) { /* rien */ } return; }
   if (a === 'play') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.mis(ensureDraft().misSound); } catch (x) { /* rien */ } return; }
   if (a === 'annuler') { draft = null; render(); return; }
   if (a === 'save') return saveReglages();

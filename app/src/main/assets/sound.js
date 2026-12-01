@@ -148,8 +148,49 @@
         return true;
       },
 
-      /** Short hi-lo reminder while the scanner stays blocked. */
-      reminder() {
+      /** v1.9.8: the « blocage » sound chosen in Réglages (SG.BLOCK_SOUNDS). long: when the block comes (else: a
+       *  refused scan / the reminder, shorter). 'sirene' = the old « wi wi wi ». */
+      block(name, long) {
+        if (!ready()) return false;
+        const t = ctx.currentTime + 0.03;
+        const soft = (freq, t0, dur, vol, parts) => { // a smooth held note: slow attack, no click, gentle release
+          const m = ctx.createGain();
+          m.gain.setValueAtTime(0.0001, t0);
+          m.gain.exponentialRampToValueAtTime(vol, t0 + 0.09);
+          m.gain.setValueAtTime(vol, t0 + Math.max(0.1, dur - 0.28));
+          m.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          m.connect(out);
+          for (const [mult, amp, type] of parts) {
+            const o = ctx.createOscillator();
+            const g2 = ctx.createGain();
+            o.type = type || 'sine';
+            o.frequency.setValueAtTime(freq * mult, t0);
+            g2.gain.value = amp;
+            o.connect(g2); g2.connect(m);
+            o.start(t0); o.stop(t0 + dur + 0.05);
+            live.push(o);
+          }
+        };
+        const TOOT = [[1, 1, 'sine'], [2, 0.18, 'sine'], [0.5, 0.25, 'triangle']];
+        switch (name) {
+          case 'toot': stop(); soft(523.25, t, long ? 2.2 : 1.2, 0.6, TOOT); return true;
+          case 'toot2': stop(); for (let i = 0; i < (long ? 3 : 2); i++) soft(493.88, t + i * 1.05, 0.8, 0.6, TOOT); return true;
+          case 'gong': {
+            stop();
+            const g = [[1, 1], [2.76, 0.4], [5.4, 0.18], [8.93, 0.07]];
+            bell(196, t, long ? 3.2 : 2.2, 0.8, g);
+            if (long) bell(196, t + 1.6, 2.6, 0.55, g);
+            return true;
+          }
+          case 'carillon': stop(); [880, 739.99, 587.33].forEach((f, i) => bell(f, t + i * 0.42, 1.3, 0.55)); return true;
+          case 'buzzer': stop(); for (let i = 0; i < (long ? 3 : 2); i++) soft(174.61, t + i * 0.95, 0.7, 0.75, [[1, 1, 'triangle'], [2, 0.3, 'sine'], [3, 0.12, 'sine']]); return true;
+          default: return this.siren(long ? 5 : 2.2);
+        }
+      },
+
+      /** Short hi-lo reminder while the scanner stays blocked (or the chosen « blocage » sound, short). */
+      reminder(name) {
+        if (name && name !== 'sirene') return this.block(name, false);
         if (!ready()) return false;
         stop();
         const t = ctx.currentTime + 0.03;
@@ -252,6 +293,16 @@
     ['cloche', 'Cloche ding-dong ×3'],
     ['bips', 'Bips rapides ×12'],
     ['erreur', 'Bips d’erreur (le même son que les erreurs)']
+  ];
+
+  /** The sounds of the « blocage » (3 erreurs) screen (Réglages « blockSound »). */
+  SG.BLOCK_SOUNDS = [
+    ['sirene', 'Sirène « wi wi wi » (fort)'],
+    ['toot', 'Toooot — une note longue et douce'],
+    ['toot2', 'Toot… toot… toot — notes douces'],
+    ['gong', 'Gong grave — calme'],
+    ['carillon', 'Carillon doux — 3 notes'],
+    ['buzzer', 'Buzzer grave — doux']
   ];
 
   /** French text-to-speech (best effort; silently does nothing if unavailable). */
