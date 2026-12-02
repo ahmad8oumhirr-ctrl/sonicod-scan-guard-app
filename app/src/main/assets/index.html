@@ -270,7 +270,7 @@ function vHistorique() {
 // Réglages
 const SONS = (window.SG && SG.MIS_SOUNDS) || [['critique', 'Alerte critique']];
 const SONSB = (window.SG && SG.BLOCK_SOUNDS) || [['sirene', 'Sirène']];
-const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [], mika: false, blockSound: 'sirene' };
+const DEF = { threshold: 3, mode: 'total', sound: true, voice: true, reminder: true, countServerErrors: true, keywords: ['erreur', 'error', 'introuvable', "n'existe pas", 'invalide', 'not found', 'échec', 'echec', 'failed', 'déjà scann', 'deja scann', 'double', 'doublon'], pages: [], regions: ['RABAT = Rabat, Kénitra, Temara', 'FES = Fes, Fez, Meknès', 'NADOR = Nador, Oujda', 'OUARZAZATE = Ouarzazate, Zagora', 'CHTOUKA = Chtouka, Ait Amira, Sidi Bibi', 'CASA = Casa, Casablanca, Mohammedia', 'MARRAKECH = Reg Kech, Marrakech, Kech', 'TANGER = Tanger', 'AGADIR = Agadir'], misSound: 'critique', noMisPages: [], mika: false, blockSound: 'sirene', voixPages: [] };
 function regActuels() { return Object.assign({}, DEF, (data && data.reglages && data.reglages.r) || {}); }
 function ensureDraft() { if (!draft) draft = JSON.parse(JSON.stringify(regActuels())); return draft; }
 const dirty = () => draft && JSON.stringify(draft) !== JSON.stringify(regActuels());
@@ -287,6 +287,7 @@ function vReglages() {
   <div class="tg"><span>Son du blocage (3 erreurs)</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="blockSound">${SONSB.map(([v, l]) => `<option value="${v}" ${(r.blockSound || 'sirene') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="playb">▶</button></span></div></div>
   <div class="card" style="padding:4px 12px">
   <div class="tg link" data-sub="villes"><span>🏙️ Villes de chaque page</span><span class="pill">${r.regions.length} pages ›</span></div>
+  <div class="tg link" data-sub="voix"><span>🔊 Voix des fenêtres (OUVRIR)</span><span class="pill">${(r.voixPages || []).length ? r.voixPages.length + ' ›' : 'vide ›'}</span></div>
   <div class="tg link" data-sub="sans"><span>🚫 Pages sans blocage livreur</span><span class="pill">${r.noMisPages.length ? r.noMisPages.length + ' ›' : 'vide ›'}</span></div>
   <div class="tg link" data-sub="mots"><span>🔤 Mots qui signalent une erreur</span><span class="pill">${r.keywords.length} mots ›</span></div>
   <div class="tg link" data-sub="pages"><span>🌐 Pages surveillées</span><span class="pill">${r.pages.length ? r.pages.length + ' ›' : 'toutes ›'}</span></div></div>
@@ -298,6 +299,7 @@ function vReglages() {
   </div>` + nav();
 }
 const SUBS = {
+  voix: ['Voix des fenêtres (code OUVRIR)', 'voixPages', 'Une par ligne : « Ibex Sud = Sahra ». Le PC dit ce mot quand le code OUVRIR amène la fenêtre. Vide = le nom de la ville.'],
   sans: ['Pages sans blocage « Erreur livreur »', 'noMisPages', 'Une page par ligne (ex. Sud). Sur ces pages une erreur livreur ne bloque pas. Vide = toutes les pages bloquent.'],
   mots: ['Mots qui signalent une erreur', 'keywords', 'Un mot par ligne. Gardez au moins « erreur ».'],
   pages: ['Pages surveillées', 'pages', 'Un morceau d’adresse par ligne. Vide = toutes les pages Sonicod.']
