@@ -213,6 +213,58 @@
             for (let r = 0; r < (long ? 2 : 1); r++) for (let i = 0; i < 16; i++) { const t0 = t + r * 1.5 + i * 0.05; tone(i % 2 ? 1250 : 1000, t0, 0.045, 'square', 0.5); }
             return true;
           }
+          // v1.9.9 — strong ones (as strong as the siren, other kinds)
+          case 'pinpon': { // fire engine « pin-pon » (two loud notes)
+            stop();
+            for (let i = 0; i < (long ? 5 : 2); i++) {
+              tone(950, t + i * 1.0, 0.48, 'square', 0.8); tone(952, t + i * 1.0, 0.48, 'sawtooth', 0.45);
+              tone(710, t + i * 1.0 + 0.5, 0.48, 'square', 0.8); tone(712, t + i * 1.0 + 0.5, 0.48, 'sawtooth', 0.45);
+            }
+            return true;
+          }
+          case 'yelp': { // fast police « yelp » (wiu-wiu-wiu very fast)
+            stop();
+            const d = long ? 4.5 : 2;
+            const m = ctx.createGain(); envelope(m, t, d, 0.85); m.connect(out);
+            const lfo = ctx.createOscillator(), depth = ctx.createGain();
+            lfo.type = 'sawtooth'; lfo.frequency.setValueAtTime(6.5, t); depth.gain.setValueAtTime(550, t); lfo.connect(depth);
+            for (const [type, base, vol] of [['square', 1150, 0.6], ['sawtooth', 1156, 0.4]]) {
+              const o = ctx.createOscillator(), gn = ctx.createGain();
+              o.type = type; o.frequency.setValueAtTime(base, t); depth.connect(o.frequency); gn.gain.value = vol;
+              o.connect(gn); gn.connect(m); o.start(t); o.stop(t + d + 0.05); live.push(o);
+            }
+            lfo.start(t); lfo.stop(t + d + 0.05); live.push(lfo);
+            return true;
+          }
+          case 'whoop': { // « WHOOOP » that rises, loud (submarine / evacuation alarm)
+            stop();
+            for (let i = 0; i < (long ? 4 : 2); i++) {
+              const t0 = t + i * 1.1;
+              const m = ctx.createGain();
+              m.gain.setValueAtTime(0.0001, t0); m.gain.exponentialRampToValueAtTime(0.85, t0 + 0.04);
+              m.gain.setValueAtTime(0.85, t0 + 0.85); m.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.95);
+              m.connect(out);
+              for (const [type, mul, vol] of [['sawtooth', 1, 0.6], ['square', 1.005, 0.4]]) {
+                const o = ctx.createOscillator(), gn = ctx.createGain();
+                o.type = type; o.frequency.setValueAtTime(380 * mul, t0); o.frequency.exponentialRampToValueAtTime(1500 * mul, t0 + 0.9);
+                gn.gain.value = vol; o.connect(gn); gn.connect(m); o.start(t0); o.stop(t0 + 1.0); live.push(o);
+              }
+            }
+            return true;
+          }
+          case 'klaxonfort': { // truck horn: 4 long loud blasts, low and harsh
+            stop();
+            for (let i = 0; i < (long ? 4 : 2); i++) {
+              const t0 = t + i * 0.8;
+              for (const [fr, type, v] of [[233, 'sawtooth', 0.75], [294, 'sawtooth', 0.6], [235, 'square', 0.35]]) tone(fr, t0, 0.62, type, v);
+            }
+            return true;
+          }
+          case 'bipsforts': { // very fast loud beeps (alarm clock), 3 bursts
+            stop();
+            for (let r = 0; r < (long ? 3 : 2); r++) for (let i = 0; i < 4; i++) tone(2100, t + r * 0.9 + i * 0.13, 0.09, 'square', 0.85);
+            return true;
+          }
           default: return this.siren(long ? 5 : 2.2);
         }
       },
@@ -336,7 +388,12 @@
     ['bip3', 'Bip… bip… bip — longs (moyen)'],
     ['klaxon', 'Klaxon ×3 (moyen-fort)'],
     ['alarme', 'Alarme aigu / grave (moyen-fort)'],
-    ['sonnerie', 'Sonnerie de téléphone (moyen)']
+    ['sonnerie', 'Sonnerie de téléphone (moyen)'],
+    ['pinpon', 'Pin-pon pompiers (fort)'],
+    ['yelp', 'Police rapide « wiu-wiu » (fort)'],
+    ['whoop', 'Whoop qui monte ×4 (fort)'],
+    ['klaxonfort', 'Klaxon de camion ×4 (fort)'],
+    ['bipsforts', 'Bips très rapides (fort)']
   ];
 
   /** French text-to-speech (best effort; silently does nothing if unavailable). */
