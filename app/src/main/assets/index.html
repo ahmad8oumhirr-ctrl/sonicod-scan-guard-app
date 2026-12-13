@@ -265,6 +265,44 @@ async function bexLoad(force) {
   } catch (e) { /* hors ligne */ }
   if (tab === 'bons') render();
 }
+// ---------------------------------------------------------------- 📲 envoi automatique : chaque bon expédié → son groupe WhatsApp
+let wa = store.get('wa', null) || { on: false, rules: [] }, waShow = false, waSt = { svc: false, log: [] };
+const waN = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function waGroup(liv, page) {
+  const hay = waN(liv + ' ' + page);
+  for (const r of wa.rules) { const k = waN(r.k); if (k && r.g && new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])').test(hay)) return r.g; }
+  return '';
+}
+function waPush() {
+  store.set('wa', wa);
+  try { if (window.SGAndroid && SGAndroid.waConfig && cfg) SGAndroid.waConfig(JSON.stringify({ url: cfg.url, key: cfg.key, sup: cfg.sup, on: !!wa.on, rules: wa.rules })); } catch (e) { /* rien */ }
+}
+function waPoll() { try { if (window.SGAndroid && SGAndroid.waStatus) waSt = JSON.parse(SGAndroid.waStatus()) || waSt; } catch (e) { /* rien */ } }
+const waAndroid = () => !!(window.SGAndroid && SGAndroid.waStatus);
+function vWa() {
+  waPoll();
+  const svc = waSt.svc;
+  return `<div class="card" style="margin-top:12px;padding:4px 12px"><div class="tg link" data-a="wash"><span>📲 Envoi automatique WhatsApp</span><span class="pill ${wa.on && svc ? 'g' : ''}">${wa.on ? (svc ? '✓ activé' : '⚠️ accessibilité') : 'désactivé'} · ${wa.rules.length} groupe${wa.rules.length > 1 ? 's' : ''} ${waShow ? '▴' : '▾'}</span></div>
+  ${waShow ? `<div style="padding:6px 0 10px">
+  <div class="note">Quand un bon est expédié, l’Excel part tout seul au groupe de son livreur (le téléphone doit être allumé et déverrouillé ; WhatsApp s’ouvre quelques secondes).</div>
+  <div class="tg" data-a="waon" style="cursor:pointer"><span>Envoyer automatiquement</span><span class="sw ${wa.on ? 'on' : ''}" style="display:inline-block;width:44px;height:24px;border-radius:12px;background:${wa.on ? '#22c55e' : '#3a3f4a'};position:relative"><i style="position:absolute;top:3px;left:${wa.on ? 23 : 3}px;width:18px;height:18px;border-radius:9px;background:#fff"></i></span></div>
+  ${waAndroid() ? (svc ? '<div class="note">✓ « Scan Guard · Envoi WhatsApp » est activé dans Accessibilité.</div>' : `<div class="err">Il faut activer « Scan Guard · Envoi WhatsApp » une fois dans Accessibilité.<button class="btn o" data-a="waopen" style="margin-top:8px">Ouvrir Accessibilité</button></div>`) : '<div class="note">(dans l’application Android seulement)</div>'}
+  <div class="h" style="margin-top:10px">Livreur / Hub → Groupe WhatsApp</div>
+  ${wa.rules.map((r, i) => `<div class="row"><span><b>${esc(r.k)}</b> → ${esc(r.g)}</span><button class="chip" data-a="wadel" data-i="${i}">🗑</button></div>`).join('') || '<div class="note">Aucun groupe.</div>'}
+  <input class="inp" id="waK" placeholder="Mot du livreur ou du hub (ex. Tanger)" autocorrect="off">
+  <input class="inp" id="waG" placeholder="Nom exact du groupe WhatsApp" autocorrect="off" style="margin-top:6px">
+  <button class="btn" data-a="waadd" style="margin-top:6px">➕ Ajouter</button>
+  </div>` : ''}</div>`;
+}
+const waPill = (id) => {
+  const x = (waSt.log || []).find((l) => l.id === id);
+  if (!x) return '';
+  const c = x.etat === 'fait' ? 'g' : x.etat === 'erreur' || x.etat === 'sans' ? 'r' : 'o';
+  const t = x.etat === 'fait' ? '✓ envoyé · ' + esc(x.g) : x.etat === 'erreur' ? '⚠️ ' + esc(x.msg) : x.etat === 'sans' ? 'pas de groupe' : '⏳ ' + esc(x.g);
+  return `<br><span class="pill ${c}" style="font-size:11px">${t}</span>`;
+};
+setInterval(() => { if (tab === 'bons' && waAndroid() && document.visibilityState !== 'hidden') { const before = JSON.stringify(waSt.log); waPoll(); if (JSON.stringify(waSt.log) !== before) render(); } }, 3000);
+
 function vBonsExp() {
   const auj = isoJour(new Date()), hier = isoJour(new Date(Date.now() - 86400000)), j = bexJour || auj;
   if (!bexD || bexD.jour !== j || Date.now() - bexAt > 15000) setTimeout(() => bexLoad(false), 0);
@@ -274,9 +312,9 @@ function vBonsExp() {
   <span style="margin-left:auto;display:flex;gap:4px">${[[auj, 'Aujourd’hui'], [hier, 'Hier']].map(([v, t]) => `<button class="chip" data-a="bexj" data-v="${v}" style="${j === v ? 'background:var(--org);color:#000' : ''}">${t}</button>`).join('')}
   <input type="date" id="bexDate" value="${j}" max="${auj}" style="background:#1b1f27;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:2px 4px;font-size:12px;width:118px"></span></div>
   ${bexD && bexD.vieux ? '<div class="err">Il faut Code.gs 2.3.0 dans le Google Sheet.</div>' : ''}
-  <div class="card" style="padding:4px 12px">${l == null ? '<div class="note" style="padding:10px 0"><span class="sp"></span> Chargement…</div>' : l.length ? l.map((b) => `<div class="row" style="gap:8px"><span style="min-width:0"><b>${esc(b.livreur || b.page || '—')}</b><br><small style="color:var(--mu)">${esc(b.heure.slice(0, 5))} · ${esc(b.poste)} · <b style="color:var(--tx)">${b.n} colis</b></small></span>
+  <div class="card" style="padding:4px 12px">${l == null ? '<div class="note" style="padding:10px 0"><span class="sp"></span> Chargement…</div>' : l.length ? l.map((b) => `<div class="row" style="gap:8px"><span style="min-width:0"><b>${esc(b.livreur || b.page || '—')}</b><br><small style="color:var(--mu)">${esc(b.heure.slice(0, 5))} · ${esc(b.poste)} · <b style="color:var(--tx)">${b.n} colis</b></small>${waPill(b.id)}</span>
   <button class="btn" data-a="bexs" data-id="${esc(b.id)}" style="width:auto;padding:8px 12px;white-space:nowrap;background:#25D366;color:#063;border:0;font-weight:700" ${bexBusy[b.id] ? 'disabled' : ''}>${bexBusy[b.id] ? '<span class="sp"></span>' : '📊 WhatsApp'}</button></div>`).join('') : `<div class="note" style="padding:10px 0">Aucun bon expédié le ${d}.</div>`}</div>
-  <div class="note">Touchez « 📊 WhatsApp » : l’Excel du bon s’ouvre dans WhatsApp, choisissez le groupe (Tanger, Casa…) et envoyez.</div>`;
+  <div class="note">Touchez « 📊 WhatsApp » : l’Excel du bon part au groupe réglé ci-dessous (sinon WhatsApp s’ouvre et vous choisissez le groupe).</div>${vWa()}`;
 }
 
 // A tiny .xlsx writer (no library): 1 sheet, text and numbers, a zip without compression.
@@ -327,6 +365,9 @@ function bonXlsx(b) {
 }
 function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 async function bexShare(id) {
+  const bb = ((bexD && bexD.bons) || []).find((x) => x.id === id) || {};
+  const g = waGroup(bb.livreur, bb.page);
+  if (g && waSt.svc && window.SGAndroid && SGAndroid.waSend) { SGAndroid.waSend(id, g, bb.livreur || ''); waPoll(); render(); toast('📲 Envoi au groupe « ' + g + ' »…'); return; }
   bexBusy[id] = 1; render();
   try {
     const r = await api({ quoi: 'bonListe', id });
@@ -481,7 +522,7 @@ function render() {
   const el = $('#app');
   const st = $('.main') ? $('.main').scrollTop : 0;
   const ae = document.activeElement, aid = ae && ae.id, pos = ae && ae.selectionStart;
-  if (aid === 'lT' || aid === 'lQ' || aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
+  if (aid === 'waK' || aid === 'waG' || aid === 'lT' || aid === 'lQ' || aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
   let h;
   if (!cfg) h = vConnexion();
   else if (editI !== null) h = vEdit();
@@ -536,6 +577,15 @@ document.addEventListener('click', async (e) => {
   if (a === 'lsel') { livSel = d.id; livT = ($('#lT') && $('#lT').value) || livT; $('#lQ') && $('#lQ').blur(); $('#lT') && $('#lT').blur(); render(); return; }
   if (a === 'bexj') { bexJour = d.v; render(); bexLoad(true); return; }
   if (a === 'bexs') return bexShare(d.id);
+  if (a === 'wash') { waShow = !waShow; render(); return; }
+  if (a === 'waon') { wa.on = !wa.on; waPush(); render(); toast(wa.on ? '📲 Les prochains bons partent tout seuls' : 'Envoi automatique arrêté'); return; }
+  if (a === 'waopen') { try { SGAndroid.waOpen(); } catch (x) { /* rien */ } return; }
+  if (a === 'wadel') { wa.rules.splice(Number(d.i), 1); waPush(); render(); return; }
+  if (a === 'waadd') {
+    const k = ($('#waK').value || '').trim(), g = ($('#waG').value || '').trim();
+    if (!k || !g) { toast('Écrivez le mot (ex. Tanger) et le nom du groupe'); return; }
+    wa.rules.push({ k, g }); waPush(); $('#waK').value = ''; $('#waG').value = ''; $('#waK').blur(); $('#waG').blur(); render(); return;
+  }
   if (a === 'lmore') { livOpen = !livOpen; render(); return; }
   if (a === 'lpick') { livT = d.t; render(); toast('Choisissez maintenant le livreur pour ' + d.t); return; }
   if (a === 'lgo') { livT = ($('#lT') && $('#lT').value) || livT; return livGo(); }
@@ -578,7 +628,7 @@ async function connect() {
   $('#cBtn').innerHTML = '<span class="sp"></span> Connexion…'; $('#cBtn').disabled = true;
   try {
     const r = await api({ quoi: 'etat' }, c);
-    if (r && r.ok && r.app) { cfg = c; store.set('cfg', c); data = r; store.set('data', r); lastOk = Date.now(); error = ''; tab = 'accueil'; }
+    if (r && r.ok && r.app) { cfg = c; store.set('cfg', c); setTimeout(waPush, 0); data = r; store.set('data', r); lastOk = Date.now(); error = ''; tab = 'accueil'; }
     else error = r && r.ok ? 'Le Google Sheet a une ancienne version du code (il faut Code.gs 2.2.0).' : ((r && r.error) || 'Connexion refusée');
   } catch (x) { error = x.message; }
   render();
@@ -623,6 +673,7 @@ async function saveReglages() {
 }
 
 if (cfg && data) lastOk = 0;
+setTimeout(waPush, 500);
 render();
 refresh(true);
 </script></body></html>

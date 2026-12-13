@@ -119,6 +119,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // ---- Envoi automatique sur WhatsApp (service d’accessibilité WaSender)
+        @JavascriptInterface
+        fun waConfig(json: String) { try { Wa.setConfig(this@MainActivity, json) } catch (e: Exception) { } }
+        @JavascriptInterface
+        fun waStatus(): String {
+            val on = try {
+                (android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").contains("$packageName/")
+            } catch (e: Exception) { false }
+            return JSONObject().put("svc", on).put("log", Wa.log(this@MainActivity)).toString()
+        }
+        @JavascriptInterface
+        fun waOpen() { main.post { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        @JavascriptInterface
+        fun waSend(id: String, group: String, livreur: String) {
+            val p = Wa.prefs(this@MainActivity)
+            val q = try { org.json.JSONArray(p.getString("queue", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+            q.put(JSONObject().put("id", id).put("g", group).put("livreur", livreur))
+            p.edit().putString("queue", q.toString()).apply()
+            Wa.logSet(this@MainActivity, id, JSONObject().put("id", id).put("livreur", livreur).put("g", group).put("etat", "attente").put("msg", "En attente").put("t", System.currentTimeMillis()))
+        }
+
         @JavascriptInterface
         fun copy(text: String) {
             main.post {
