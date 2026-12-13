@@ -4,6 +4,10 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.util.Base64
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -83,6 +87,35 @@ class MainActivity : AppCompatActivity() {
                 }
                 val js = "window.__sgcb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(text) + ")"
                 main.post { web.evaluateJavascript(js, null) }
+            }
+        }
+
+        /** L’Excel d’un bon → WhatsApp (ou WhatsApp Business) : on choisit le groupe et on envoie. */
+        @JavascriptInterface
+        fun shareFile(name: String, b64: String, text: String) {
+            main.post {
+                try {
+                    val dir = File(cacheDir, "partage")
+                    dir.mkdirs()
+                    dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86400000L) it.delete() }
+                    val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").take(120)
+                    val f = File(dir, safe)
+                    f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fichiers", f)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    val wa = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
+                        try { packageManager.getPackageInfo(it, 0); true } catch (e: Exception) { false }
+                    }
+                    if (wa != null) startActivity(Intent(send).setPackage(wa))
+                    else startActivity(Intent.createChooser(send, "Envoyer l’Excel"))
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(this@MainActivity, "Partage impossible : " + (e.message ?: ""), android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
 

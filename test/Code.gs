@@ -142,6 +142,7 @@ function doPost(e) {
     }
 
     // Chaque PC demande les règles communes (onglet « Réglages ») une fois par minute.
+    if (body.action === 'bonListe') { lock.waitLock(20000); locked = true; return reponse_(bonListeAjout_(ss, body)); } // 2.3.0 : les colis d’un bon expédié
     if (body.action === 'listes') { lock.waitLock(20000); locked = true; return reponse_(listesSet_(body)); } // 2.2.9 (clé vérifiée)
     if (body.action === 'reglages') {
       lock.waitLock(20000);
@@ -668,6 +669,8 @@ function appAction_(ss, a) {
   var q = String(a.quoi || 'etat');
   if (q === 'debloquer') return appDebloquer_(ss, a, now);
   if (q === 'livEtat' || q === 'livChanger' || q === 'livSans' || q === 'livOubli') { var rl = livApp_(a, now); rl.app = 1; return rl; } // 2.3.0
+  if (q === 'bonsExp') { var be = bonsExpLire_(ss, a, now, tz); be.app = 1; return be; } // 2.3.0
+  if (q === 'bonListe') { var bl = bonListeLire_(ss, a); bl.app = 1; return bl; }
   if (q === 'fermer' || q === 'expedier' || q === 'tous') {
     var r = superAction_(ss, { quoi: q, pc: a.pc, onglet: a.onglet, valeur: a.valeur !== false, ids: a.ids });
     r.app = 1;
@@ -2219,5 +2222,99 @@ function livApp_(a, now) {
   var vu = Number(cache.get('sglivVu')) || 0;
   return { ok: true, t: t, bureau: { vu: vu, ok: vu && t - vu < 60000, poste: cache.get('sglivPoste') || '' },
     drivers: data ? data.drivers : [], sans: data ? data.sans : [], sansAt: data ? data.t : 0, jobs: livJobs_().slice(-40).reverse() };
+}
+
+// ---------------------------------------------------------------- 2.3.0 : « Bons expédiés » — les colis de chaque bon (Excel de l’application)
+var ONGLET_BONS_EXP = 'Bons expédiés';
+var BONS_EXP_JOURS = 30;
+function ongletBonsExp_(ss) {
+  var sh = ss.getSheetByName(ONGLET_BONS_EXP);
+  if (!sh) {
+    sh = ss.insertSheet(ONGLET_BONS_EXP);
+    sh.getRange(1, 1, 1, 9).setValues([['Date', 'Heure', 'Livreur', 'Page', 'PC', 'Colis', 'Trackings', 'ID', 'Détail (ne pas modifier)']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+/** Un PC : le bon de ce livreur est parti, voici ses colis. Une ligne par bon (le même envoi deux fois : une seule ligne). */
+function bonListeAjout_(ss, body) {
+  var b = body.bon || {};
+  var id = id_(b.id);
+  var l = Array.isArray(b.colis) ? b.colis.slice(0, 800) : [];
+  if (!id || !l.length) return { ok: false, error: 'Bon vide' };
+  var colis = [];
+  for (var i = 0; i < l.length; i++) {
+    var x = l[i] || {};
+    var c = String(x.c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 30);
+    if (!c) continue;
+    var o = { c: c, t: Number(x.t) || 0 };
+    ['v', 'n', 'p', 'x', 's'].forEach(function (k) { if (x[k]) o[k] = texte_(x[k], 60); });
+    colis.push(o);
+  }
+  if (!colis.length) return { ok: false, error: 'Bon vide' };
+  var sh = ongletBonsExp_(ss);
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    var n = Math.min(300, last - 1);
+    var ids = sh.getRange(last - n + 1, 8, n, 1).getValues();
+    for (var j = 0; j < ids.length; j++) if (String(ids[j][0]) === id) return { ok: true, deja: true };
+  }
+  var json = JSON.stringify(colis);
+  if (json.length > 49000) json = JSON.stringify(colis.map(function (o) { return { c: o.c, t: o.t, v: o.v }; }));
+  if (json.length > 49000) json = JSON.stringify(colis.map(function (o) { return { c: o.c }; }));
+  var tz = ss.getSpreadsheetTimeZone();
+  var t = new Date(Number(b.t) || Date.now());
+  var trk = colis.map(function (o) { return o.c; }).join(', ');
+  if (trk.length > 49000) trk = trk.slice(0, 49000);
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 9).setValues([[Utilities.formatDate(t, tz, 'dd/MM/yyyy'), Utilities.formatDate(t, tz, 'HH:mm:ss'), texte_(b.livreur, 80), texte_(b.page, 60), texte_(body.poste, 60), colis.length, trk, id, json]]);
+  bonsExpNettoyer_(sh, tz);
+  return { ok: true, n: colis.length };
+}
+function bonsExpNettoyer_(sh, tz) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('sgbexpNet')) return;
+  cache.put('sgbexpNet', '1', 6 * 3600);
+  var last = sh.getLastRow();
+  if (last < 3) return;
+  var v = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+  var lim = Date.now() - BONS_EXP_JOURS * 86400000, n = 0;
+  for (var i = 0; i < v.length; i++) {
+    var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v[i][0]);
+    if (!m || new Date(+m[3], +m[2] - 1, +m[1]).getTime() >= lim) break;
+    n++;
+  }
+  if (n) sh.deleteRows(2, n);
+}
+/** L’application : les bons expédiés d’un jour (a.jour = 'yyyy-MM-dd', sinon aujourd’hui), sans leurs colis. */
+function bonsExpLire_(ss, a, now, tz) {
+  var jour = /^\d{4}-\d{2}-\d{2}$/.test(String(a.jour || '')) ? String(a.jour) : Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  var p = jour.split('-'), cible = p[2] + '/' + p[1] + '/' + p[0];
+  var sh = ss.getSheetByName(ONGLET_BONS_EXP);
+  var out = [];
+  if (sh && sh.getLastRow() >= 2) {
+    var last = sh.getLastRow(), n = Math.min(4000, last - 1);
+    var v = sh.getRange(last - n + 1, 1, n, 8).getDisplayValues();
+    for (var i = v.length - 1; i >= 0 && out.length < 300; i--) {
+      if (v[i][0] !== cible) continue;
+      out.push({ id: v[i][7], heure: v[i][1], livreur: v[i][2], page: v[i][3], poste: v[i][4], n: Number(v[i][5]) || 0 });
+    }
+  }
+  return { ok: true, jour: jour, bons: out };
+}
+/** L’application : les colis d’un bon (pour son Excel). */
+function bonListeLire_(ss, a) {
+  var id = id_(a.id);
+  var sh = ss.getSheetByName(ONGLET_BONS_EXP);
+  if (!id || !sh || sh.getLastRow() < 2) return { ok: false, error: 'Bon introuvable' };
+  var last = sh.getLastRow(), n = Math.min(4000, last - 1);
+  var ids = sh.getRange(last - n + 1, 8, n, 1).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0]) !== id) continue;
+    var row = sh.getRange(last - n + 1 + i, 1, 1, 9).getDisplayValues()[0];
+    var colis = [];
+    try { colis = JSON.parse(row[8] || '[]'); } catch (e) { colis = String(row[6] || '').split(/\s*,\s*/).filter(String).map(function (c) { return { c: c }; }); }
+    return { ok: true, bon: { id: id, date: row[0], heure: row[1], livreur: row[2], page: row[3], poste: row[4], colis: colis } };
+  }
+  return { ok: false, error: 'Bon introuvable' };
 }
 
