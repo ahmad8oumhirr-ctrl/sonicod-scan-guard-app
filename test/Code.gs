@@ -1,8 +1,9 @@
 /**
- * Sonicod Scan Guard → Google Sheet  (script v2.2.1)
+ * Sonicod Scan Guard → Google Sheet  (script v2.2.0)
  *
- * 2.2.1 : Réglages « 📦 Scanner la mika en entrant dans une fenêtre » (Scan Guard 1.9.8) : l’application téléphone
- *    l’enregistre pour tous les PC (avant, le Sheet l’oubliait et le bouton revenait sur « non »).
+ * 2.2.2 : onglet « À rescanner » : chaque colis refusé pendant un blocage (ou scanné dans « Recherche »), avec sa date,
+ *    et « Rescanné le » quand il est scanné à nouveau.
+ * 2.2.1 : un colis « Erreur livreur » scanné juste sur un autre PC débloque aussi le PC où il était (« faits »).
  * 2.2.0 : l’application Android « Scan Guard » du superviseur (clé superviseur) : bons ouverts (Fermer, Expédier),
  *    pages bloquées « Erreur livreur » (Débloquer), historique du jour, Réglages de tous les PC (avec le son
  *    « Erreur livreur » et les pages sans blocage). « Débloquer » (application ou case du Sheet) sonne le PC : la page
@@ -41,15 +42,17 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.2.1';
+var SCRIPT = '2.3.0';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
 var TYPES = {
   error: 'Erreur', double: 'Double', repeat: 'Rescanné', close: 'Fermée', block: 'Blocage', unlock: 'Déblocage',
   blocked_scan: 'Scan refusé', reset: 'Remise à 0', auto_reset: 'Remise à 0 auto', settings: 'Paramètres',
-  pin: 'Code', test: 'Test', bon: 'Bon', bon_refuse: 'Expédier refusé', warn: 'Alerte'
+  pin: 'Code', test: 'Test', bon: 'Bon', bon_refuse: 'Expédier refusé', warn: 'Alerte', rescan_ok: 'Rescanné ✓', mika_bad: 'Mika ghalta ⛔'
 };
+var RESC = 'À rescanner';
+var RESC_TITRES = ['Date', 'Tracking', 'Pourquoi', 'Livreur / page', 'Poste', 'Rescanné le', 'ID'];
 
 var BONS = 'Bons ouverts';
 var BON_ENTETE = 5;        // ligne des titres
@@ -91,13 +94,16 @@ var REG_CHAMPS = [
   ['regions', 'Villes de chaque page « Erreur livreur » (une ligne par page : RABAT = Rabat, Kénitra, Temara ; vide = chaque PC garde les siennes)'],
   ['misSound', 'Son « Erreur livreur » (critique, pro, annonce, alarme, sirene, urgence, klaxon, cloche, bips, erreur ; vide = chaque PC garde le sien)'],
   ['noMisPages', 'Pages sans blocage « Erreur livreur » (une par ligne ; vide = aucune)'],
-  ['mika', 'Scanner la mika en entrant dans une fenêtre (oui / non ; vide = chaque PC garde le sien)']
+  ['mika', 'Scanner le code de la mika en entrant dans une fenêtre de scan'],
+  ['blockSound', 'Son du blocage — 3 erreurs (sirene, pinpon, yelp, whoop, klaxonfort, bipsforts, tuut, bip3, klaxon, alarme, sonnerie, toot, toot2, gong, carillon, buzzer ; vide = chaque PC garde le sien)'],
+  ['voixPages', 'Voix des fenêtres (code OUVRIR) — une par ligne : « Ibex Sud = Sahra » ; vide = le nom de la ville']
 ];
 // La version et le tableau des PC viennent après les règles (un onglet fait avant 2.2.0 reçoit 2 lignes : regMigre_).
 var REG_VER = REG_L1 + REG_CHAMPS.length;
 var REG_PC_TITRE = REG_VER + 2;
 var REG_PC_L1 = REG_VER + 3;
 var REG_VER_TXT = 'Version (ne pas toucher)';
+var SONS_BLOCK = ['sirene', 'toot', 'toot2', 'gong', 'carillon', 'buzzer', 'tuut', 'bip3', 'klaxon', 'alarme', 'sonnerie', 'pinpon', 'yelp', 'whoop', 'klaxonfort', 'bipsforts'];
 var SONS_MIS = ['annonce', 'pro', 'critique', 'alarme', 'sirene', 'urgence', 'klaxon', 'cloche', 'bips', 'erreur'];
 var BON_VIEUX_PC = '⚠️ Ce PC a une ancienne version de Scan Guard : « Fermer les erreurs » ne marche pas d’ici (il faut la v1.7.8.5).';
 
@@ -111,6 +117,11 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     // La sonnette (toutes les 3 s par PC) : sans verrou, sans lire la feuille.
     if (body.action === 'cmd') return reponse_(sonnette_(ss, body));
+    if (body.action === 'impr') return reponse_(imprLog_(ss, body)); // v2.2.9 : étiquettes imprimées
+    if (body.action === 'imprGet') return reponse_(impressionsLire_(ss, body)); // v2.2.9 : l’historique de tous les PC
+    // 2.3.0 : le PC du bureau (compte manager) fait les changements de livreur demandés par l’application (sans verrou)
+    if (body.action === 'livPoll' || body.action === 'livFait' || body.action === 'livData') return reponse_(livBureau_(ss, body));
+    sansRescanner_(ss);
     var cle = ss.getRangeByName('CLE_SECRETE');
     var attendue = cle ? String(cle.getValue()).trim() : '';
     if (attendue && String(body.key || '').trim() !== attendue) {
@@ -131,6 +142,7 @@ function doPost(e) {
     }
 
     // Chaque PC demande les règles communes (onglet « Réglages ») une fois par minute.
+    if (body.action === 'listes') { lock.waitLock(20000); locked = true; return reponse_(listesSet_(body)); } // 2.2.9 (clé vérifiée)
     if (body.action === 'reglages') {
       lock.waitLock(20000);
       locked = true;
@@ -195,6 +207,8 @@ function doPost(e) {
       ]);
     }
     if (lignes.length) sh.getRange(sh.getLastRow() + 1, 1, lignes.length, lignes[0].length).setValues(lignes);
+    try { historiqueNettoyer_(sh); } catch (e) { /* le nettoyage ne bloque jamais l’envoi */ }
+    // 2.2.7 : plus d’onglet « À rescanner » (les colis refusés sont déjà dans l’Historique, « Scan refusé »)
     return reponse_({ ok: true, added: lignes.length, skipped: events.length - lignes.length });
   } catch (err) {
     return reponse_({ ok: false, error: String((err && err.message) || err) });
@@ -204,6 +218,54 @@ function doPost(e) {
       // feuille d’avant : deux nouveaux bons sur la même ligne, une ligne effacée deux fois…).
       try { SpreadsheetApp.flush(); } catch (x) { /* rien */ }
       try { lock.releaseLock(); } catch (x) { /* déjà libéré */ }
+    }
+  }
+}
+
+/** 2.2.7 : l’onglet « À rescanner » n’est plus utilisé (les colis refusés sont dans l’Historique) : supprimé une fois. */
+function sansRescanner_(ss) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    if (p.getProperty('sansRescanner') === '1') return;
+    var sh = ss.getSheetByName(RESC);
+    if (sh && ss.getSheets().length > 1) ss.deleteSheet(sh);
+    p.setProperty('sansRescanner', '1');
+  } catch (e) { /* on réessaiera */ }
+}
+
+/** Onglet « À rescanner » (2.2.2) : une ligne par colis refusé (« Scan refusé »), « Rescanné le » rempli quand il revient. */
+function aRescanner_(ss, lignes, events, poste) {
+  var nouveaux = [];
+  var faits = [];
+  var ids = {};
+  for (var i = 0; i < lignes.length; i++) ids[lignes[i][9]] = lignes[i];
+  for (var j = 0; j < lignes.length; j++) {
+    var l = lignes[j];
+    if (l[1] === TYPES.blocked_scan && l[2]) nouveaux.push([l[0], l[2], String(l[3] || '').replace(/^Scan refusé\s*:?\s*/, ''), l[4] || l[5] || '', poste, '', l[9]]);
+    if (l[1] === TYPES.rescan_ok && l[2]) faits.push(l);
+  }
+  if (!nouveaux.length && !faits.length) return;
+  var sh = ss.getSheetByName(RESC);
+  if (!sh) {
+    sh = ss.insertSheet(RESC);
+    sh.getRange(1, 1, 1, RESC_TITRES.length).setValues([RESC_TITRES]).setFontWeight('bold').setBackground('#ffe0b2');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(3, 380);
+    sh.getRange(2, 1, sh.getMaxRows() - 1, 1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+    sh.getRange(2, 6, sh.getMaxRows() - 1, 1).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+  }
+  if (nouveaux.length) sh.getRange(sh.getLastRow() + 1, 1, nouveaux.length, RESC_TITRES.length).setValues(nouveaux);
+  if (!faits.length) return;
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var n = Math.min(3000, last - 1);
+  var v = sh.getRange(last - n + 1, 2, n, 5).getValues(); // Tracking … Rescanné le
+  for (var f = 0; f < faits.length; f++) {
+    for (var r = v.length - 1; r >= 0; r--) {
+      if (String(v[r][0]) !== String(faits[f][2]) || v[r][4]) continue;
+      sh.getRange(last - n + 1 + r, 6).setValue(faits[f][0]);
+      v[r][4] = faits[f][0];
+      break;
     }
   }
 }
@@ -548,19 +610,34 @@ function blocages_(ss, body) {
   var debloquer = [];
   var vus = {};
   var supprimer = [];
+  // « faits » : colis bloqués ailleurs que ce PC vient de scanner juste (gardés 6 h) ; leurs PC sont sonnés
+  var cache = CacheService.getScriptCache();
+  var faitsMap = {};
+  try { faitsMap = JSON.parse(cache.get('sgfaits') || '{}') || {}; } catch (e) { faitsMap = {}; }
+  var nouveauxFaits = (Array.isArray(body.faits) ? body.faits : []).slice(0, 100).map(function (c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40); }).filter(Boolean);
+  for (var nf = 0; nf < nouveauxFaits.length; nf++) faitsMap[nouveauxFaits[nf]] = now.getTime();
+  for (var fk in faitsMap) if (now.getTime() - faitsMap[fk] > 6 * 3600000) delete faitsMap[fk];
+  var faits = [];
+  var watch = [];
+  var sonnes = {};
   for (var r = 0; r < rows.length; r++) {
     var row = BLQ_ENTETE + 1 + r;
     var rpc = String(rows[r][8] || '');
     var rid = String(rows[r][9] || '');
     if (!rid) continue;
+    var rcode = String(rows[r][3] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (rpc !== pc) { // une ligne d’un autre PC : elle part seulement s’il ne dit plus rien depuis longtemps
       var vu = rows[r][7] instanceof Date ? rows[r][7].getTime() : 0;
-      if (vu && now.getTime() - vu > BLQ_VIEUX_H * 3600000) supprimer.push(row);
+      if (vu && now.getTime() - vu > BLQ_VIEUX_H * 3600000) { supprimer.push(row); continue; }
+      if (rcode && watch.indexOf(rcode) < 0) watch.push(rcode);
+      if (rcode && nouveauxFaits.indexOf(rcode) >= 0 && !sonnes[rpc]) { sonnes[rpc] = true; sonner_(rpc, 'mis'); }
       continue;
     }
     if (!voulu[rid]) { supprimer.push(row); continue; } // résolu sur le PC (ou débloqué)
     vus[rid] = true;
-    if (rows[r][0] === true) debloquer.push(rid);
+    var depuis = rows[r][6] instanceof Date ? rows[r][6].getTime() : 0;
+    if (rcode && faitsMap[rcode] && faitsMap[rcode] >= depuis - 15 * 60000) faits.push(rid); // scanné juste APRÈS l’erreur (heure des PC : ±15 min)
+    else if (rows[r][0] === true) debloquer.push(rid);
     sh.getRange(row, 8).setValue(now);
   }
   for (var k = supprimer.length - 1; k >= 0; k--) sh.deleteRow(supprimer[k]);
@@ -577,7 +654,8 @@ function blocages_(ss, body) {
     sh.getRange(r0, 1, neuves.length, 1).insertCheckboxes();
     sh.getRange(r0, 7, neuves.length, 2).setNumberFormat('dd/MM HH:mm:ss');
   }
-  return { ok: true, blocages: 1, debloquer: debloquer };
+  try { cache.put('sgfaits', JSON.stringify(faitsMap), 21600); } catch (e) { /* trop gros : tant pis */ }
+  return { ok: true, blocages: 1, debloquer: debloquer, faits: faits, watch: watch.slice(0, 500) };
 }
 
 // ---------------------------------------------------------------- l’application Android du superviseur (2.2.0)
@@ -589,6 +667,7 @@ function appAction_(ss, a) {
   var tz = ss.getSpreadsheetTimeZone();
   var q = String(a.quoi || 'etat');
   if (q === 'debloquer') return appDebloquer_(ss, a, now);
+  if (q === 'livEtat' || q === 'livChanger' || q === 'livSans' || q === 'livOubli') { var rl = livApp_(a, now); rl.app = 1; return rl; } // 2.3.0
   if (q === 'fermer' || q === 'expedier' || q === 'tous') {
     var r = superAction_(ss, { quoi: q, pc: a.pc, onglet: a.onglet, valeur: a.valeur !== false, ids: a.ids });
     r.app = 1;
@@ -1574,9 +1653,49 @@ function regMigre_(sh) {
   for (var r = REG_L1 + 1; r < REG_VER; r++) {
     if (String(sh.getRange(r, 1).getValue()) !== REG_VER_TXT) continue;
     sh.insertRowsBefore(r, REG_VER - r);
-    for (var k = r; k < REG_VER; k++) sh.getRange(k, 1).setValue(REG_CHAMPS[k - REG_L1][1]);
+    for (var k = r; k < REG_VER; k++) {
+      sh.getRange(k, 1).setValue(REG_CHAMPS[k - REG_L1][1]);
+      if (REG_CHAMPS[k - REG_L1][0] === 'mika') { sh.getRange(k, 2).insertCheckboxes(); if (String(sh.getRange(REG_VER, 2).getValue()) !== '') sh.getRange(k, 2).setValue(false); }
+    }
     return;
   }
+}
+
+/** 2.2.8 : la case « Voix des fenêtres » se remplit toute seule avec les fenêtres vues (onglet « Bons ouverts »), écrites
+ *  comme dans Sonicod : « Ibex Sud = Ibex Sud » à changer en « Ibex Sud = Sahra ». Une fenêtre nouvelle est ajoutée en bas ;
+ *  une ligne déjà là n’est jamais changée. Au plus une fois toutes les 10 minutes. */
+function voixRemplir_(ss, sh) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('voixRemplie')) return;
+  cache.put('voixRemplie', '1', 600);
+  var bons = ss.getSheetByName(BONS);
+  if (!bons) return;
+  var cb = colsBons_(bons);
+  var noms = lignesBons_(bons, cb).map(function (l) { return String(l.v[cb.livreur - 1] || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  var row = REG_L1 + REG_CHAMPS.map(function (c) { return c[0]; }).indexOf('voixPages');
+  var cell = sh.getRange(row, 2);
+  var lignes = String(cell.getValue() || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  var cle = function (x) { return String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  var deja = {};
+  lignes.forEach(function (l) { deja[cle(l.split(/\s*[=:→>]+\s*/)[0])] = 1; });
+  var plus = [];
+  // ce que le PC dit, au départ : la ville de « Villes » (« CASA = Casa, Casablanca »), sinon le dernier mot du nom
+  var rRow = REG_L1 + REG_CHAMPS.map(function (c) { return c[0]; }).indexOf('regions');
+  var villes = String(sh.getRange(rRow, 2).getValue() || '').split(/\n+/).map(function (l) {
+    var m = /^\s*([^=]+?)\s*=\s*(.+)$/.exec(l);
+    return m ? { nom: m[1].trim(), mots: m[2].split(/[,;]/).map(cle).filter(function (w) { return w.length >= 3; }).concat([cle(m[1])]) } : null;
+  }).filter(Boolean);
+  var dire = function (n) {
+    var k = cle(n);
+    for (var i = 0; i < villes.length; i++) for (var j = 0; j < villes[i].mots.length; j++) if (k.indexOf(villes[i].mots[j]) >= 0) {
+      var v = villes[i].nom; return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase();
+    }
+    var mots = n.split(' '); return mots[mots.length - 1];
+  };
+  noms.forEach(function (n) { var k = cle(n); if (k && !deja[k]) { deja[k] = 1; plus.push(n + ' = ' + dire(n)); } });
+  if (!plus.length) return;
+  cell.setValue(lignes.concat(plus).slice(0, 100).join('\n'));
+  sh.getRange(REG_VER, 2).setValue((Number(sh.getRange(REG_VER, 2).getValue()) || 0) + 1); // les PC relisent
 }
 
 /** Les règles communes : { v: version, r: { threshold, mode, sound, voice, reminder, countServerErrors, keywords?, pages } }
@@ -1584,6 +1703,7 @@ function regMigre_(sh) {
 function reglages_(ss) {
   var sh = regSheet_(ss);
   if (!sh) return null;
+  try { voixRemplir_(ss, sh); } catch (e) { /* la voix n’est pas indispensable */ }
   var v = sh.getRange(REG_L1, 2, REG_CHAMPS.length, 1).getValues();
   var ver = Number(sh.getRange(REG_VER, 2).getValue()) || 0;
   if (!ver || v[0][0] === '' || v[0][0] === null) return null;
@@ -1599,7 +1719,10 @@ function reglages_(ss) {
   if (kw.length) r.keywords = kw; // sans mots : chaque PC garde les siens
   var son = String(v[9] ? v[9][0] : '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (SONS_MIS.indexOf(son) >= 0) r.misSound = son; // vide : chaque PC garde le sien
-  if (v[11] && String(v[11][0]).trim() !== '') r.mika = oui_(v[11][0]); // vide : chaque PC garde le sien
+  if (v[11]) r.mika = oui_(v[11][0]);
+  if (v[13]) r.voixPages = String(v[13][0] || '').split(/\n+/).map(function (x) { return x.replace(/\s+/g, ' ').trim().slice(0, 200); }).filter(Boolean).slice(0, 100);
+  var sonB = String(v[12] ? v[12][0] : '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  if (SONS_BLOCK.indexOf(sonB) >= 0) r.blockSound = sonB; // vide : chaque PC garde le sien
   if (v[10]) r.noMisPages = String(v[10][0] || '').split(/\n+/).map(function (x) { return x.replace(/\s+/g, ' ').trim().slice(0, 4000); }).filter(Boolean).slice(0, 50);
   return { v: ver, r: r };
 }
@@ -1637,7 +1760,9 @@ function reglagesSet_(ss, a, now, tz) {
   var sans = (Array.isArray(r.noMisPages) ? r.noMisPages : []).map(function (x) { return texte_(x, 4000); }).filter(Boolean).slice(0, 50);
   sh.getRange(REG_L1, 2, REG_CHAMPS.length, 1).setValues([
     [th], [r.mode === 'consecutive' ? 'Consécutives' : 'Total'], [r.sound !== false], [r.voice !== false], [r.reminder !== false],
-    [r.countServerErrors !== false], [kw.join('\n')], [pages.join('\n')], [villes.join('\n')], [son], [sans.join('\n')], [r.mika === true]
+    [r.countServerErrors !== false], [kw.join('\n')], [pages.join('\n')], [villes.join('\n')], [son], [sans.join('\n')], [r.mika === true],
+    [SONS_BLOCK.indexOf(String(r.blockSound || '')) >= 0 ? String(r.blockSound) : ''],
+    [(Array.isArray(r.voixPages) ? r.voixPages : []).map(function (x) { return texte_(x, 200); }).filter(Boolean).slice(0, 100).join('\n')]
   ]);
   sh.getRange(REG_VER, 2).setValue(versionSuivante_(sh, now));
   sh.getRange(2, 1).setValue('Changés depuis Scan Guard (' + (texte_(a.poste, 60) || 'PC du superviseur') + ') le ' + quand + '. Chaque PC les prend dans la minute.');
@@ -1653,6 +1778,7 @@ function ongletReglages_(ss) {
   for (var i = 0; i < REG_CHAMPS.length; i++) t.push([REG_CHAMPS[i][1]]);
   sh.getRange(REG_L1, 1, REG_CHAMPS.length, 1).setValues(t);
   sh.getRange(REG_L1 + 2, 2, 4, 1).insertCheckboxes();
+  sh.getRange(REG_L1 + REG_CHAMPS.length - 1, 2).insertCheckboxes(); // « mika »
   sh.getRange(REG_VER, 1).setValue(REG_VER_TXT);
   sh.getRange(REG_PC_TITRE, 1, 1, 3).setValues([['PC', 'Règles reçues', 'Vu à']]).setFontWeight('bold');
   sh.getRange(REG_PC_TITRE, 4, 1, 2).setValues([['id', 'version']]);
@@ -1668,7 +1794,30 @@ function reglagesPc_(ss, body) {
   var v = Number(body.v) || 0;
   var pc = id_(body.pc);
   if (reg && pc) notePc_(ss, pc, texte_(body.poste, 60) || 'Poste sans nom', v, new Date());
-  return { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null };
+  var out = { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null };
+  // 2.2.9 : les listes d’étiquettes et de Hubs du responsable, les mêmes sur tous les PC
+  try {
+    var lv = Number(PropertiesService.getScriptProperties().getProperty('sgListesV')) || 0;
+    out.lv = lv;
+    if (lv && lv !== (Number(body.lv) || 0)) out.listes = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null');
+  } catch (e) { /* ignore */ }
+  return out;
+}
+/** 2.2.9 : le responsable change la liste des étiquettes (mika) ou des Hubs, ou le modèle des Hubs (sur son PC). */
+function listesSet_(body) {
+  var l = body.listes || {};
+  var clip = function (x, n) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n); };
+  var o = {
+    mikaList: (Array.isArray(l.mikaList) ? l.mikaList : []).map(function (x) { return clip(x, 80); }).filter(Boolean).slice(0, 150),
+    hubsList: (Array.isArray(l.hubsList) ? l.hubsList : []).slice(0, 80).map(function (h) { h = h || {}; return { nom: clip(h.nom, 60), tel: clip(h.tel, 30), ville: clip(h.ville, 40) }; }).filter(function (h) { return h.nom; }),
+    hubModel: clip(l.hubModel, 20),
+    hubNum: l.hubNum === true, hubNoFill: l.hubNoFill === true
+  };
+  var json = JSON.stringify(o);
+  if (json.length > 8500) return { ok: false, error: 'Listes trop longues' };
+  var v = Date.now();
+  PropertiesService.getScriptProperties().setProperties({ sgListes: json, sgListesV: String(v) });
+  return { ok: true, lv: v };
 }
 
 /** Le tableau des PC de l’onglet « Réglages » : une ligne par PC (réécrite quand sa version change, ou toutes les 10 min). */
@@ -1873,3 +2022,202 @@ function texte_(v, max) {
 function reponse_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// ---------------------------------------------------------------- v2.2.9 : combien de fois chaque étiquette est imprimée
+var ONGLET_IMPR = 'Impressions';
+/** Une ligne par étiquette imprimée : Date, Heure, Type (Étiquette / Hub), Nom, Copies, Format, Comment, PC. */
+function imprLog_(ss, body) {
+  var cache = CacheService.getScriptCache();
+  var donnee = String(body.key || '').trim();
+  var attendue = cache.get('sgcle');
+  if (attendue === null || (attendue && donnee !== attendue)) {
+    var r = ss.getRangeByName('CLE_SECRETE');
+    attendue = r ? String(r.getValue()).trim() : '';
+    cache.put('sgcle', attendue, 300);
+  }
+  if (attendue && donnee !== attendue) return { ok: false, error: 'Clé secrète incorrecte' };
+  var list = Array.isArray(body.list) ? body.list.slice(0, 60) : [];
+  if (!list.length) return { ok: true, n: 0 };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = ss.getSheetByName(ONGLET_IMPR);
+    if (!sh) {
+      sh = ss.insertSheet(ONGLET_IMPR);
+      sh.getRange(1, 1, 1, 8).setValues([['Date', 'Heure', 'Type', 'Nom', 'Copies', 'Format', 'Comment', 'PC']]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+    var tz = ss.getSpreadsheetTimeZone(), now = new Date();
+    var d = Utilities.formatDate(now, tz, 'dd/MM/yyyy'), h = Utilities.formatDate(now, tz, 'HH:mm:ss');
+    var type = body.kind === 'hub' ? 'Hub' : 'Étiquette';
+    var fmt = { t38: '38×25', '100': '100×100' }[String(body.fmt || '')] || texte_(body.fmt, 20);
+    var how = body.how === 'auto' ? 'Auto (bon fermé)' : 'Imprimer';
+    var rows = list.map(function (x) { return [d, h, type, texte_(x && x.n, 80), Math.max(1, Math.min(99, Number(x && x.c) || 1)), fmt, how, texte_(body.poste, 80)]; });
+    var last = sh.getLastRow();
+    sh.getRange(last + 1, 1, rows.length, 2).setNumberFormat('@'); // the date stays as written
+    sh.getRange(last + 1, 1, rows.length, 8).setValues(rows);
+    return { ok: true, n: rows.length };
+  } finally { lock.releaseLock(); }
+}
+
+/** 2.2.9 : l’historique des étiquettes imprimées (tous les PC), du jour d1 au jour d2 (« aaaa-mm-jj », vide = sans limite).
+ *  Il reste dans le Google Sheet même si l’extension est enlevée puis remise. */
+function impressionsLire_(ss, body) {
+  var cache = CacheService.getScriptCache();
+  var donnee = String(body.key || '').trim();
+  var attendue = cache.get('sgcle');
+  if (attendue === null || (attendue && donnee !== attendue)) {
+    var r = ss.getRangeByName('CLE_SECRETE');
+    attendue = r ? String(r.getValue()).trim() : '';
+    cache.put('sgcle', attendue, 300);
+  }
+  if (attendue && donnee !== attendue) return { ok: false, error: 'Clé secrète incorrecte' };
+  var sh = ss.getSheetByName(ONGLET_IMPR);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, rows: [] };
+  var n = sh.getLastRow() - 1, max = 20000, from = Math.max(2, sh.getLastRow() - max + 1);
+  var v = sh.getRange(from, 1, sh.getLastRow() - from + 1, 8).getDisplayValues();
+  var d1 = String(body.d1 || ''), d2 = String(body.d2 || '');
+  var iso = function (d) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(d).trim()); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; };
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var j = iso(v[i][0]);
+    if (!j || (d1 && j < d1) || (d2 && j > d2)) continue;
+    out.push([j, v[i][1], v[i][2], v[i][3], v[i][4], v[i][5], v[i][6], v[i][7]]);
+  }
+  if (out.length > 8000) out = out.slice(-8000);
+  return { ok: true, rows: out, n: n };
+}
+
+// 2.2.9 : l’onglet « Historique » garde seulement les 15 derniers jours (sinon le Google Sheet devient lourd et lent).
+var HIST_JOURS = 15;
+/** Une fois toutes les 6 heures au plus : enlève les lignes de plus de 15 jours, où qu’elles soient dans l’onglet
+ *  (même si l’onglet a été trié autrement), par blocs (rapide). Renvoie le nombre de lignes enlevées. */
+function historiqueNettoyer_(sh, force) {
+  var cache = CacheService.getScriptCache();
+  if (!force && cache.get('sghistNet')) return 0;
+  cache.put('sghistNet', '1', 6 * 3600);
+  var last = sh.getLastRow();
+  if (last < 3) return 0;
+  var limite = Date.now() - HIST_JOURS * 86400000;
+  var dates = sh.getRange(2, 1, last - 1, 1).getValues();
+  var vieux = function (d) {
+    var t = d instanceof Date ? d.getTime() : NaN;
+    if (isNaN(t)) { // une date écrite en texte : « 09/10/2026 14:05 »
+      var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(d || '').trim());
+      if (m) t = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+    }
+    return !isNaN(t) && t < limite;
+  };
+  var blocs = [], debut = -1;
+  for (var i = 0; i <= dates.length; i++) {
+    var v = i < dates.length && vieux(dates[i][0]);
+    if (v && debut < 0) debut = i;
+    if (!v && debut >= 0) { blocs.push([debut + 2, i - debut]); debut = -1; }
+  }
+  var n = 0;
+  for (var b = blocs.length - 1; b >= 0; b--) { // du bas vers le haut : les numéros de ligne restent justes
+    var r = blocs[b][0], k = blocs[b][1];
+    if (r === 2 && k >= sh.getLastRow() - 1) k = sh.getLastRow() - 2; // toujours au moins une ligne sous les titres
+    if (k > 0) { sh.deleteRows(r, k); n += k; }
+  }
+  return n;
+}
+/** À lancer à la main dans Apps Script (▶ Exécuter) pour nettoyer tout de suite l’onglet « Historique ». */
+function nettoyerHistoriqueMaintenant() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ONGLET);
+  if (!sh) return 'Onglet « ' + ONGLET + ' » introuvable';
+  var n = historiqueNettoyer_(sh, true);
+  var msg = n + ' ligne(s) de plus de ' + HIST_JOURS + ' jours enlevée(s).';
+  try { SpreadsheetApp.getActiveSpreadsheet().toast(msg, 'Scan Guard', 8); } catch (e) { /* ignore */ }
+  Logger.log(msg);
+  return msg;
+}
+
+// ---------------------------------------------------------------- 2.3.0 : changer le livreur d’une commande depuis le téléphone
+// L’application demande (tracking → livreur) ; le PC du bureau (Scan Guard, compte manager) le fait dans Sonicod toutes
+// les quelques secondes et dit si c’est fait. Il envoie aussi la liste des livreurs et des commandes « Sans Driver ».
+var LIV_MAX = 60;
+function livJobs_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('sgLivJobs') || '[]') || []; } catch (e) { return []; } }
+function livJobsSet_(l) {
+  l = l.slice(-LIV_MAX);
+  var json = JSON.stringify(l);
+  while (json.length > 8500 && l.length) { l.shift(); json = JSON.stringify(l); }
+  PropertiesService.getScriptProperties().setProperty('sgLivJobs', json);
+}
+function cleOk_(ss, body) {
+  var cache = CacheService.getScriptCache();
+  var donnee = String(body.key || '').trim();
+  var attendue = cache.get('sgcle');
+  if (attendue === null || (attendue && donnee !== attendue)) {
+    var r = ss.getRangeByName('CLE_SECRETE');
+    attendue = r ? String(r.getValue()).trim() : '';
+    cache.put('sgcle', attendue, 300);
+  }
+  return !attendue || donnee === attendue;
+}
+/** Le PC du bureau : livPoll (les demandes à faire), livFait (le résultat d’une demande), livData (livreurs + sans livreur). */
+function livBureau_(ss, body) {
+  if (!cleOk_(ss, body)) return { ok: false, error: 'Clé secrète incorrecte' };
+  var cache = CacheService.getScriptCache(), now = Date.now();
+  cache.put('sglivVu', String(now), 21600);
+  cache.put('sglivPoste', texte_(body.poste, 60), 21600);
+  if (body.action === 'livData') {
+    var d = { t: now, drivers: [], sans: [] };
+    var dr = Array.isArray(body.drivers) ? body.drivers.slice(0, 400) : [];
+    for (var i = 0; i < dr.length; i++) { var x = dr[i] || {}; var id = id_(x.id); if (id) d.drivers.push({ id: id, n: texte_(x.n, 60) }); }
+    var sa = Array.isArray(body.sans) ? body.sans.slice(0, 300) : [];
+    for (var j = 0; j < sa.length; j++) { var o = sa[j] || {}; d.sans.push({ t: texte_(o.t, 30), v: texte_(o.v, 40), c: texte_(o.c, 40), p: texte_(o.p, 20), x: texte_(o.x, 10), s: texte_(o.s, 40), d: texte_(o.d, 30) }); }
+    var json = JSON.stringify(d);
+    if (json.length > 95000) { d.sans = d.sans.slice(0, 150); json = JSON.stringify(d); }
+    cache.put('sglivData', json, 21600);
+    cache.remove('sglivWant');
+    return { ok: true, n: d.sans.length };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var l = livJobs_();
+    if (body.action === 'livFait') {
+      var k = id_(body.id);
+      for (var m = 0; m < l.length; m++) if (l[m].id === k) {
+        l[m].etat = body.ok ? 'fait' : 'erreur';
+        l[m].msg = texte_(body.msg, 160);
+        if (body.avant) l[m].avant = texte_(body.avant, 60);
+        l[m].fini = now;
+      }
+      livJobsSet_(l);
+      return { ok: true };
+    }
+    // livPoll : les demandes en attente (une demande prise depuis plus de 2 min est redonnée)
+    var todo = [];
+    for (var n = 0; n < l.length; n++) {
+      var jb = l[n];
+      if (jb.etat === 'attente' || (jb.etat === 'encours' && now - (jb.pris || 0) > 120000)) { jb.etat = 'encours'; jb.pris = now; todo.push({ id: jb.id, tracking: jb.tracking, driver: jb.driver, dn: jb.dn }); }
+    }
+    if (todo.length) livJobsSet_(l);
+    return { ok: true, jobs: todo.slice(0, 10), want: !!cache.get('sglivWant') };
+  } finally { lock.releaseLock(); }
+}
+/** L’application : livEtat (tout), livChanger (a.tracking, a.driver, a.dn), livSans (redemander la liste), livOubli (effacer les faits). */
+function livApp_(a, now) {
+  var cache = CacheService.getScriptCache();
+  var t = now.getTime();
+  if (a.quoi === 'livChanger') {
+    var tr = String(a.tracking || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 30);
+    var dr = id_(a.driver);
+    if (!tr || !dr) return { ok: false, error: 'Tracking ou livreur manquant.' };
+    var l = livJobs_(); // (le verrou est déjà pris par l’action « app »)
+    l.push({ id: 'j' + t.toString(36) + Math.floor(Math.random() * 1296).toString(36), t: t, tracking: tr, driver: dr, dn: texte_(a.dn, 60), etat: 'attente' });
+    livJobsSet_(l);
+  }
+  if (a.quoi === 'livSans') cache.put('sglivWant', '1', 3600);
+  if (a.quoi === 'livOubli') {
+    livJobsSet_(livJobs_().filter(function (j) { return j.etat === 'attente' || j.etat === 'encours'; }));
+  }
+  var data = null;
+  try { data = JSON.parse(cache.get('sglivData') || 'null'); } catch (e) { data = null; }
+  var vu = Number(cache.get('sglivVu')) || 0;
+  return { ok: true, t: t, bureau: { vu: vu, ok: vu && t - vu < 60000, poste: cache.get('sglivPoste') || '' },
+    drivers: data ? data.drivers : [], sans: data ? data.sans : [], sansAt: data ? data.t : 0, jobs: livJobs_().slice(-40).reverse() };
+}
+

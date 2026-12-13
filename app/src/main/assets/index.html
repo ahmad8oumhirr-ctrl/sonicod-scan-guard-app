@@ -125,6 +125,7 @@ async function refresh(force) {
   if (!force && document.visibilityState === 'hidden') return;
   loading = true;
   try {
+    if (tab === 'livreur') livRefresh();
     const r = await api({ quoi: 'etat' });
     if (!r || !r.ok) { error = (r && r.error) || 'Erreur du Google Sheet'; if (r && /superviseur|secr/i.test(error)) error += ' — touchez « Déconnexion » dans Réglages pour corriger.'; }
     else {
@@ -179,7 +180,7 @@ function topBar(title, subt, back) {
 }
 function nav() {
   const nb = data ? (data.blocages || []).filter((b) => !pending['deb:' + b.id]).length : 0;
-  return `<div class="nav">${[['accueil', '🏠', 'Accueil'], ['blocages', '🔒', 'Blocages', nb], ['bons', '📦', 'Bons'], ['historique', '🕘', 'Historique'], ['reglages', '⚙️', 'Réglages']]
+  return `<div class="nav">${[['accueil', '🏠', 'Accueil'], ['blocages', '🔒', 'Blocages', nb], ['bons', '📦', 'Bons'], ['livreur', '🚚', 'Livreur', livD ? (livD.sans || []).length : 0], ['historique', '🕘', 'Historique'], ['reglages', '⚙️', 'Réglages']]
     .map(([k, i, l, b]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><b>${i}</b>${l}${b ? `<span class="bd">${b}</span>` : ''}</button>`).join('')}</div>`;
 }
 const errBox = () => (error ? `<div class="err">⚠️ ${esc(error)}</div>` : '');
@@ -335,23 +336,79 @@ function vEdit() {
 }
 let editI = null;
 
+// ---------------------------------------------------------------- 🚚 Livreur : changer le livreur d’une commande (le PC du bureau le fait dans Sonicod)
+let livD = store.get('livD', null), livT = '', livQ = '', livSel = null, livBusy = false, livOpen = false;
+async function livRefresh(quoi, extra) {
+  try {
+    const r = await api(Object.assign({ quoi: quoi || 'livEtat' }, extra || {}));
+    if (r && r.ok) {
+      if (r.drivers === undefined) { error = 'Le Google Sheet a une ancienne version du code (il faut Code.gs 2.3.0).'; return r; }
+      const old = livD; livD = r; store.set('livD', r);
+      if (old) for (const j of r.jobs || []) { const o = (old.jobs || []).find((x) => x.id === j.id); if (o && o.etat !== j.etat && (j.etat === 'fait' || j.etat === 'erreur')) { toast((j.etat === 'fait' ? '✅ ' : '⚠️ ') + j.tracking + ' : ' + (j.msg || '')); try { navigator.vibrate && navigator.vibrate(j.etat === 'fait' ? 80 : [200, 100, 200]); } catch (e) { /* rien */ } } }
+    }
+    return r;
+  } catch (x) { return { ok: false, error: x.message }; } finally { if (!quoi) render(); }
+}
+const trkOk = (t) => /^[A-Z]{1,3}\d{7,12}$/.test(t);
+function vLivreur() {
+  const d = livD || {}, b = d.bureau || {};
+  const drv = d.drivers || [], sans = d.sans || [], jobs = d.jobs || [];
+  const q = livQ.toLowerCase().trim();
+  const list = drv.filter((x) => !q || x.n.toLowerCase().includes(q) || x.id === q);
+  const sel = drv.find((x) => x.id === livSel);
+  const t = livT.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const etat = (j) => (j.etat === 'fait' ? '<span class="pill g">✓ Fait</span>' : j.etat === 'erreur' ? '<span class="pill r">✗ Erreur</span>' : '<span class="pill o"><span class="sp"></span> ' + (j.etat === 'encours' ? 'En cours' : 'En attente') + '</span>');
+  return topBar('Changer le livreur', b.ok ? '● PC du bureau en ligne' + (b.poste ? ' · ' + b.poste : '') : (b.vu ? 'PC du bureau vu à ' + hm(b.vu) : 'PC du bureau pas encore vu')) + `<div class="main">${errBox()}
+  ${b.ok ? '' : `<div class="err">⚠️ Le PC du bureau ne répond pas. Sur ce PC : Scan Guard › Réglages › cochez « Ce PC est le PC du bureau » et laissez une page manager.sonicod.ma ouverte. Les demandes attendent et se font dès qu’il revient.</div>`}
+  <div class="card"><div class="h">1 · La commande</div>
+  <input class="inp" id="lT" placeholder="Tracking (ex. N616556040)" value="${esc(livT)}" autocapitalize="characters" autocorrect="off" style="font-size:18px;letter-spacing:1px">
+  ${t && !trkOk(t) ? '<div class="note">Un tracking ressemble à N616556040.</div>' : ''}</div>
+  <div class="card"><div class="h">2 · Le nouveau livreur ${sel ? '<span class="pill g">' + esc(sel.n) + '</span>' : ''}</div>
+  ${drv.length ? `<input class="inp" id="lQ" placeholder="🔎 Chercher un livreur (${drv.length})" value="${esc(livQ)}" autocorrect="off">
+  <div style="max-height:${livOpen || q ? 300 : 150}px;overflow:auto;margin-top:6px">${list.slice(0, 80).map((x) => `<div class="row" data-a="lsel" data-id="${esc(x.id)}" style="cursor:pointer;${x.id === livSel ? 'background:rgba(34,197,94,.15);border-radius:8px' : ''}"><span>${x.id === livSel ? '✓ ' : ''}${esc(x.n)}</span><span class="note">${esc(x.id)}</span></div>`).join('') || '<div class="note">Aucun livreur avec ce nom.</div>'}</div>
+  ${!q && list.length > 5 ? `<button class="btn" data-a="lmore" style="margin-top:6px">${livOpen ? 'Moins' : 'Voir tous les livreurs'}</button>` : ''}` : '<div class="note">La liste des livreurs arrive du PC du bureau…</div>'}</div>
+  <button class="btn o" data-a="lgo" ${livBusy ? 'disabled' : ''}>${livBusy ? '<span class="sp"></span> Envoi…' : '🚚 Changer le livreur'}</button>
+  <div class="card" style="margin-top:12px"><div class="h">Commandes sans livreur (${sans.length}) <span class="note">${d.sansAt ? '· ' + hm(d.sansAt) : ''}</span> <button class="btn" data-a="lsans" style="width:auto;padding:4px 10px;margin-left:auto;display:inline-block">⟳</button></div>
+  ${sans.length ? sans.map((o) => `<div class="row" data-a="lpick" data-t="${esc(o.t)}" style="cursor:pointer"><span><b>${esc(o.t)}</b><br><small class="note">${esc([o.v, o.c, o.p].filter(Boolean).join(' · '))}</small></span><span><span class="pill">${esc(o.x ? o.x + ' DH' : '')}</span> ›</span></div>`).join('') : '<div class="note">Aucune commande sans livreur 👍</div>'}</div>
+  <div class="card"><div class="h">Demandes ${jobs.some((j) => j.etat === 'fait' || j.etat === 'erreur') ? '<button class="btn" data-a="loubli" style="width:auto;padding:4px 10px;margin-left:auto;display:inline-block">Effacer</button>' : ''}</div>
+  ${jobs.length ? jobs.map((j) => `<div class="row"><span><b>${esc(j.tracking)}</b> → ${esc(j.dn || j.driver)}<br><small class="note">${hm(j.t)}${j.msg ? ' · ' + esc(j.msg) : ''}</small></span><span>${etat(j)}</span></div>`).join('') : '<div class="note">Aucune demande.</div>'}</div>
+  </div>` + nav();
+}
+async function livGo() {
+  const t = livT.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const sel = ((livD && livD.drivers) || []).find((x) => x.id === livSel);
+  if (!trkOk(t)) { toast('Écrivez le tracking de la commande'); return; }
+  if (!sel) { toast('Choisissez le livreur'); return; }
+  if (!confirm(t + ' → ' + sel.n + ' ?')) return;
+  livBusy = true; render();
+  const r = await livRefresh('livChanger', { tracking: t, driver: sel.id, dn: sel.n });
+  livBusy = false;
+  if (r && r.ok) { toast('📤 Envoyé au PC du bureau'); livT = ''; livSel = null; livQ = ''; } else toast('⚠️ ' + ((r && r.error) || 'Erreur'));
+  render(); setTimeout(() => livRefresh(), 3000); setTimeout(() => livRefresh(), 8000);
+}
+
 // ---------------------------------------------------------------- render + events
 function render() {
   const el = $('#app');
   const st = $('.main') ? $('.main').scrollTop : 0;
   const ae = document.activeElement, aid = ae && ae.id, pos = ae && ae.selectionStart;
-  if (aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
+  if (aid === 'lT' || aid === 'lQ' || aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
   let h;
   if (!cfg) h = vConnexion();
   else if (editI !== null) h = vEdit();
   else if (sub) h = vSub();
-  else h = { accueil: vAccueil, blocages: vBlocages, bons: vBons, historique: vHistorique, reglages: vReglages }[tab]();
+  else h = { accueil: vAccueil, blocages: vBlocages, bons: vBons, historique: vHistorique, reglages: vReglages, livreur: vLivreur }[tab]();
   el.innerHTML = h;
   if ($('.main') && prevView === view()) $('.main').scrollTop = st;
   prevView = view();
   if (aid && $('#' + aid)) { const n = $('#' + aid); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* rien */ } }
 }
 let prevView = '';
+function renderLivList() {
+  const box = $('#lQ') && $('#lQ').nextElementSibling; if (!box) return;
+  const tmp = document.createElement('div'); tmp.innerHTML = vLivreur();
+  const nb = tmp.querySelector('#lQ'); if (nb && nb.nextElementSibling) box.outerHTML = nb.nextElementSibling.outerHTML;
+}
 const view = () => (cfg ? tab + '|' + (sub || '') + '|' + editI : 'login');
 
 function saveSub() {
@@ -368,6 +425,8 @@ window.sgBack = () => goBack();   // Android back button
 document.addEventListener('input', (e) => {
   if (e.target.id === 'hq') { histQ = e.target.value; render(); }
   if (e.target.id === 'vq') { villeQ = e.target.value; render(); }
+  if (e.target.id === 'lT') livT = e.target.value;
+  if (e.target.id === 'lQ') { livQ = e.target.value; renderLivList(); }
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'misSound') { ensureDraft().misSound = e.target.value; render(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'blockSound') { ensureDraft().blockSound = e.target.value; render(); } });
@@ -376,7 +435,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-tab],[data-a],[data-f],[data-sw],[data-th],[data-mode],[data-sub]');
   if (!b) return;
   const d = b.dataset;
-  if (d.tab) { tab = d.tab; sub = null; editI = null; if (d.f) histF = d.f; render(); $('.main') && ($('.main').scrollTop = 0); return; }
+  if (d.tab) { tab = d.tab; sub = null; editI = null; if (d.f) histF = d.f; if (tab === 'livreur') livRefresh(); render(); $('.main') && ($('.main').scrollTop = 0); return; }
   if (d.f) { histF = d.f; render(); return; }
   if (d.sw) { ensureDraft()[d.sw] = !draft[d.sw]; render(); return; }
   if (d.th) { const r = ensureDraft(); r.threshold = Math.min(50, Math.max(1, r.threshold + Number(d.th))); render(); return; }
@@ -384,6 +443,12 @@ document.addEventListener('click', async (e) => {
   if (d.sub) { sub = d.sub; render(); return; }
   const a = d.a;
   if (a === 'back') { goBack(); return; }
+  if (a === 'lsel') { livSel = d.id; livT = ($('#lT') && $('#lT').value) || livT; $('#lQ') && $('#lQ').blur(); $('#lT') && $('#lT').blur(); render(); return; }
+  if (a === 'lmore') { livOpen = !livOpen; render(); return; }
+  if (a === 'lpick') { livT = d.t; render(); toast('Choisissez maintenant le livreur pour ' + d.t); return; }
+  if (a === 'lgo') { livT = ($('#lT') && $('#lT').value) || livT; return livGo(); }
+  if (a === 'lsans') { toast('⟳ Le PC du bureau relit les commandes sans livreur…'); await livRefresh('livSans'); render(); setTimeout(() => livRefresh(), 8000); setTimeout(() => livRefresh(), 16000); return; }
+  if (a === 'loubli') { await livRefresh('livOubli'); render(); return; }
   if (a === 'refresh') { refresh(true); return; }
   if (a === 'connect') return connect();
   if (a === 'copy') { copy(d.v); return; }
