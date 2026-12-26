@@ -4,10 +4,36 @@
   const SG = g.SG;
   if (!SG || SG.createAudio) return;
 
+  /** v1.9.9: volume of the voices of the windows, chosen by the boss (0…300 %, stored « voixVol »).
+      0 = silent, 100 = the voice at its top (clean), above = pushed louder: the deep rumble cut (it eats the room),
+      then every syllable raised close to the top (soft, no crackle). */
+  SG.VOIX_VOL = 200;
+  SG.VOIX_MAX = 300;
+  SG.voixLoud = function (buf, vol) {
+    vol = Math.max(0, Math.min(SG.VOIX_MAX, Number(vol)));
+    if (!isFinite(vol)) vol = SG.VOIX_VOL;
+    const k = vol > 100 ? 1 + (vol - 100) / 10 : 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      if (k) { // cut below ~180 Hz
+        const a = Math.exp(-2 * Math.PI * 180 / (buf.sampleRate || 24000));
+        let px = 0, py = 0;
+        for (let i = 0; i < d.length; i++) { const y = a * (py + d[i] - px); px = d[i]; py = y; d[i] = y; }
+      }
+      let pk = 0; for (let i = 0; i < d.length; i++) { const x = Math.abs(d[i]); if (x > pk) pk = x; }
+      if (!pk) continue;
+      if (!k) { const g = (vol / 100) * 0.99 / pk; for (let i = 0; i < d.length; i++) d[i] *= g; continue; }
+      const g = 1 / pk, th = Math.tanh(k);
+      for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * g * k) / th * 0.99;
+    }
+    return buf;
+  };
+
   SG.createAudio = function () {
     let ctx = null;
     let out = null;
     let live = [];
+    let errGain = 1; // v2.0.0: volume of the error / block sounds (Réglages « errVol », 0…300 %)
 
     function init() {
       if (ctx) return true;
@@ -23,7 +49,7 @@
         comp.attack.value = 0.002;
         comp.release.value = 0.12;
         out = ctx.createGain();
-        out.gain.value = 1;
+        out.gain.value = errGain;
         out.connect(comp);
         comp.connect(ctx.destination);
         return true;
@@ -86,6 +112,20 @@
     }
 
     return {
+      /** v1.9.9: a recorded voice (MP3 in base64) — the Arabic names of the windows when Windows has no Arabic voice. */
+      playB64(b64, vol) {
+        if (!b64 || !ready()) return false;
+        try {
+          const bin = atob(b64), u = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+          ctx.decodeAudioData(u.buffer.slice(0)).then((buf) => {
+            const s = ctx.createBufferSource();
+            s.buffer = SG.voixLoud(buf, vol == null ? SG.VOIX_VOL : vol);
+            s.connect(ctx.destination); s.start(); // straight out: the compressor would bring it down
+          }).catch(() => {});
+          return true;
+        } catch (e) { return false; }
+      },
       /** Call during a user gesture (keydown/click) so later alarms are allowed to play. */
       prime() { return ready(); },
       get state() { return ctx ? ctx.state : 'none'; },
@@ -350,6 +390,64 @@
         }
       },
 
+      /** v2.0.0: the volume of the error / block sounds, 0…300 % (above 100 % the compressor keeps it from clipping). */
+      setErrVol(v) {
+        const n = Number(v);
+        errGain = Number.isFinite(n) ? Math.max(0, Math.min(300, n)) / 100 : 1;
+        try { if (out) out.gain.setTargetAtTime(errGain, ctx.currentTime, 0.01); } catch (e) { /* ignore */ }
+      },
+
+      /** v1.9.9: « Tit » — every colis that went in (green). Short, high and clear so it is heard in a noisy agence;
+       *  never stops the other sounds; vol 0…300 % (above 100 %: louder by saturation). kind: douchette | caisse | aigu | ding. */
+      tit(vol, kind) {
+        if (!ready()) return false;
+        vol = Math.max(0, Math.min(300, Number(vol)));
+        if (!isFinite(vol)) vol = 150;
+        if (!vol) return true;
+        const t0 = ctx.currentTime + 0.005;
+        const g = ctx.createGain();
+        let node = g;
+        if (vol > 100) { // louder than « normal »: soft saturation (more power, no harsh clipping)
+          const ws = ctx.createWaveShaper(), k = 1 + (vol - 100) / 25, n = 2048, c = new Float32Array(n), th = Math.tanh(k);
+          for (let i = 0; i < n; i++) { const x = i * 2 / (n - 1) - 1; c[i] = Math.tanh(x * k) / th; }
+          ws.curve = c;
+          g.connect(ws); node = ws;
+        }
+        node.connect(ctx.destination); // straight out, like the voices (the compressor would bring it down)
+        const lvl = Math.min(vol, 100) / 100;
+        const beep = (f, at, dur, type, v) => {
+          const o = ctx.createOscillator(), e = ctx.createGain();
+          o.type = type; o.frequency.setValueAtTime(f, at);
+          e.gain.setValueAtTime(0.0001, at);
+          e.gain.exponentialRampToValueAtTime(v * lvl, at + 0.004);
+          e.gain.setValueAtTime(v * lvl, at + dur - 0.012);
+          e.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+          o.connect(e); e.connect(g); o.start(at); o.stop(at + dur + 0.02);
+        };
+        const ring = (f, at, dur, v) => { // a clear bell: sharp start (8 ms), then rings down; a little octave for presence
+          for (const [m, a] of [[1, 1], [2, 0.12]]) {
+            const o = ctx.createOscillator(), e = ctx.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(f * m, at);
+            e.gain.setValueAtTime(0.0001, at);
+            e.gain.linearRampToValueAtTime(v * a * lvl, at + 0.008);
+            e.gain.setTargetAtTime(0.0001, at + 0.008, dur / 4.0);
+            o.connect(e); e.connect(g); o.start(at); o.stop(at + dur + 0.3);
+          }
+        };
+        if (kind === 'sonicod' || !kind) { // the chime of the agence video only (the douchette beeps by itself): A6, C7, D7
+          ring(1754, t0, 0.65, 0.56); ring(2088, t0 + 0.09, 0.65, 0.46); ring(2347, t0 + 0.18, 0.65, 0.56);
+        } else if (kind === 'douchette' || kind === 'douchette1') { // the douchette's own beep (from the agence video): 2 700 Hz, 110 ms
+          beep(2700, t0, 0.11, 'sine', 0.75); beep(5400, t0, 0.11, 'sine', 0.12); beep(8100, t0, 0.11, 'sine', 0.16);
+          if (kind !== 'douchette1') { // + the chime that follows it in the agence video (Sonicod's « ok »): A6, C7, D7 ringing
+            const t1 = t0 + 0.14;
+            ring(1754, t1, 0.65, 0.56); ring(2088, t1 + 0.09, 0.65, 0.46); ring(2347, t1 + 0.18, 0.65, 0.56);
+          }
+        } else if (kind === 'aigu') { beep(3200, t0, 0.07, 'square', 0.55); beep(1600, t0, 0.07, 'sine', 0.35); }
+        else if (kind === 'ding') { beep(1760, t0, 0.16, 'sine', 0.9); beep(3520, t0, 0.09, 'sine', 0.3); }
+        else { beep(2400, t0, 0.075, 'square', 0.5); beep(1200, t0, 0.075, 'sine', 0.4); } // « caisse » (supermarket scanner)
+        return true;
+      },
+
       /** Friendly chime when the scanner is unlocked. */
       ok() {
         if (!ready()) return false;
@@ -402,11 +500,13 @@
       const sp = g.speechSynthesis;
       if (!sp || !g.SpeechSynthesisUtterance) return;
       sp.cancel();
-      const u = new g.SpeechSynthesisUtterance(text);
-      u.lang = 'fr-FR';
-      u.rate = 1;
+      const ar = /[\u0600-\u06FF]/.test(String(text || '')); // v1.9.9: Arabic names in an Arabic voice
+      const u = new g.SpeechSynthesisUtterance(ar && SG.arSpeak ? SG.arSpeak(text) : text);
+      u.lang = ar ? 'ar' : 'fr-FR';
+      u.rate = ar ? 0.95 : 1;
       u.volume = 1;
-      const v = (sp.getVoices() || []).find((x) => /^fr(-|_|$)/i.test(x.lang));
+      const vs = sp.getVoices() || [];
+      const v = ar ? (vs.find((x) => /^ar[-_]MA/i.test(x.lang)) || vs.find((x) => /^ar(-|_|$)/i.test(x.lang))) : vs.find((x) => /^fr(-|_|$)/i.test(x.lang));
       if (v) u.voice = v;
       sp.speak(u);
     } catch (e) { /* ignore */ }

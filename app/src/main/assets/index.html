@@ -95,7 +95,8 @@ let data = store.get('data', null);         // last « etat »
 let tab = 'accueil', sub = null;            // sub : 'villes' | 'sans' | 'mots' | 'pages'
 let lastOk = 0, loading = false, error = '';
 const pending = {};                         // id -> 'debloquer' | 'exp:<pc>:<onglet>' … (actions sent, waiting)
-let draft = null;                           // Réglages being edited (not yet saved)
+let draft = null;
+let ld = null;                              // 1.7.0: son / block orange / Imprimer of all the PCs, being edited                           // Réglages being edited (not yet saved)
 let histF = 'tout', histQ = '', villeQ = '';
 let audio = null;
 
@@ -285,6 +286,12 @@ function vReglages() {
   ${sw('sound', 'Sons forts (bips, sirène)')}${sw('voice', 'Message vocal en français')}${sw('reminder', 'Rappel toutes les 20 s')}${sw('countServerErrors', 'Compter erreurs serveur / réseau')}${sw('mika', '📦 Scanner la mika en entrant dans une fenêtre')}
   <div class="tg"><span>Son « Erreur livreur »</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="misSound">${SONS.map(([v, l]) => `<option value="${v}" ${r.misSound === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="play">▶</button></span></div>
   <div class="tg"><span>Son du blocage (3 erreurs)</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="blockSound">${SONSB.map(([v, l]) => `<option value="${v}" ${(r.blockSound || 'sirene') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="ico" data-a="playb">▶</button></span></div></div>
+  <div class="h" style="margin-top:6px">🔔 Son et block orange (tous les PC)</div>
+  ${vSonPc()}
+  <div class="h" style="margin-top:12px">🚚 Erreur livreur par fenêtre</div>
+  <div class="card" style="padding:4px 12px">${misWins(r).map((w) => { const off = isMisOff(r, w); return `<div class="tg"><span>${esc(w)}</span><button class="ico" data-a="mwin" data-w="${esc(w)}" style="min-width:110px;font-weight:800;color:${off ? 'var(--red)' : 'var(--grn, #2e7d32)'}">${off ? '⛔ Désactivé' : '✅ Activé'}</button></div>`; }).join('')}
+  <div class="tg"><input class="inp" id="mwAdd" placeholder="➕ Ajouter une fenêtre (ex. TAROUDANT)" autocapitalize="characters" style="margin:0;flex:1"><button class="ico" data-a="mwadd" style="font-weight:800">Ajouter</button></div></div>
+  <p class="note" style="margin:4px 0 10px">⛔ = sur cette fenêtre l’erreur livreur ne bloque pas. Puis « Enregistrer pour tous les PC ».</p>
   <div class="card" style="padding:4px 12px">
   <div class="tg link" data-sub="villes"><span>🏙️ Villes de chaque page</span><span class="pill">${r.regions.length} pages ›</span></div>
   <div class="tg link" data-sub="voix"><span>🔊 Voix des fenêtres (OUVRIR)</span><span class="pill">${(r.voixPages || []).length ? r.voixPages.length + ' ›' : 'vide ›'}</span></div>
@@ -297,6 +304,44 @@ function vReglages() {
   <button class="btn gh" style="margin-top:18px" data-a="logout">Déconnexion</button>
   <p class="note" style="margin-top:10px;text-align:center">Scan Guard téléphone · Google Sheet ${esc((data && data.script) || '?')}</p>
   </div>` + nav();
+}
+// 1.7.0: son « Tit », volume des erreurs, délai du block orange, bouton « Imprimer ▾ » — pour tous les PC
+const TITS = [['sonicod', 'Ding (le son de la vidéo)'], ['douchette', 'Bip douchette + ding'], ['douchette1', 'Bip douchette seul'], ['caisse', 'Bip caisse (court)'], ['aigu', 'Bip aigu (très fort)'], ['ding', 'Ding']];
+function lCur() { const l = (data && data.listes) || {}; const so = l.son || {}; return { misDelay: l.misDelay == null ? 2 : Number(l.misDelay), printOff: l.printOff === true, on: so.on !== false, vol: so.vol == null ? 150 : Number(so.vol), kind: so.kind || 'sonicod', err: so.err == null ? 100 : Number(so.err), set: !!so.v }; }
+function lDraft() { if (!ld) ld = lCur(); return ld; }
+const lDirty = () => ld && JSON.stringify(ld) !== JSON.stringify(lCur());
+const volNom = (v) => (v === 0 ? 'muet' : v <= 60 ? 'faible' : v <= 120 ? 'normal' : v <= 200 ? 'fort' : 'très fort');
+function vSonPc() {
+  const l = lDraft();
+  const old = data && data.listes === undefined;
+  if (old) return '<div class="card"><p class="note">Mettez le nouveau Code.gs (2.3.1) dans le Google Sheet pour régler le son depuis le téléphone.</p></div>';
+  return `<div class="card" style="padding:4px 12px">
+  <div class="tg"><span>🔔 « Tit » à chaque colis scanné</span><button class="sw ${l.on ? 'on' : ''}" data-a="lon"></button></div>
+  <div class="tg"><span>Son</span><span style="display:flex;gap:4px;align-items:center"><select class="sel" id="titKind">${TITS.map(([v, t]) => `<option value="${v}" ${l.kind === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><button class="ico" data-a="ltest">▶</button></span></div>
+  <div class="tg"><span>Volume du « Tit »</span><div class="step"><button data-a="lvol" data-v="-10">−</button><b style="min-width:92px;text-align:center">${l.vol} % · ${volNom(l.vol)}</b><button data-a="lvol" data-v="10">+</button></div></div>
+  <div class="tg"><span>🚨 Volume des erreurs</span><span style="display:flex;gap:4px;align-items:center"><div class="step"><button data-a="lerr" data-v="-10">−</button><b style="min-width:92px;text-align:center;color:${l.err < 60 ? 'var(--red)' : 'inherit'}">${l.err} % · ${volNom(l.err)}</b><button data-a="lerr" data-v="10">+</button></div><button class="ico" data-a="letest">▶</button></span></div>
+  <div class="tg"><span>⏱️ Block orange après</span><div class="step"><button data-a="ldel" data-v="-0.5">−</button><b style="min-width:64px;text-align:center">${l.misDelay} s</b><button data-a="ldel" data-v="0.5">+</button></div></div>
+  <div class="tg"><span>🖨️ Bouton « Imprimer ▾ » sur les PC</span><button class="sw ${l.printOff ? '' : 'on'}" data-a="lprint"></button></div>
+  <button class="btn g" style="margin:8px 0" data-a="lsave" ${lDirty() ? '' : 'disabled'}>${pending.lsave ? '<span class="sp"></span> Enregistrement…' : '💾 Enregistrer le son pour tous les PC'}</button>
+  ${l.err === 0 ? '<p class="note" style="color:var(--red)">⚠️ 0 % = les erreurs sans son. Pas conseillé.</p>' : ''}
+  <p class="note" style="margin-bottom:8px">Chaque PC le prend dans la minute. Le PC peut encore le changer dans ses Réglages.</p></div>`;
+}
+function misWins(r) {
+  const n = r.regions.map((x) => parseLine(x).p).filter(Boolean);
+  for (const x of r.noMisPages) if (!n.some((y) => y.toLowerCase() === x.toLowerCase())) n.push(x);
+  return [...new Set(n)];
+}
+const isMisOff = (r, w) => r.noMisPages.some((x) => x.toLowerCase() === w.toLowerCase());
+function tAudio() { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.prime && audio.prime(); } catch (x) { /* rien */ } return audio; }
+async function saveListes() {
+  const l = lDraft();
+  pending.lsave = Date.now(); render();
+  try {
+    const res = await api({ quoi: 'pcListes', misDelay: l.misDelay, printOff: l.printOff, son: { on: l.on, vol: l.vol, kind: l.kind, err: l.err } });
+    if (res.ok) { if (data) data.listes = res.listes; ld = null; toast('💾 Enregistré : chaque PC le prend dans la minute'); }
+    else toast('⚠️ ' + (res.error || 'Erreur'));
+  } catch (x) { toast('⚠️ ' + x.message); }
+  delete pending.lsave; render();
 }
 const SUBS = {
   voix: ['Voix des fenêtres (code OUVRIR)', 'voixPages', 'Une par ligne : « Ibex Sud = Sahra ». Le PC dit ce mot quand le code OUVRIR amène la fenêtre. Vide = le nom de la ville.'],
@@ -340,7 +385,7 @@ function render() {
   const el = $('#app');
   const st = $('.main') ? $('.main').scrollTop : 0;
   const ae = document.activeElement, aid = ae && ae.id, pos = ae && ae.selectionStart;
-  if (aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
+  if (aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup' || aid === 'mwAdd') return; // typing: do not redraw
   let h;
   if (!cfg) h = vConnexion();
   else if (editI !== null) h = vEdit();
@@ -369,6 +414,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'hq') { histQ = e.target.value; render(); }
   if (e.target.id === 'vq') { villeQ = e.target.value; render(); }
 });
+document.addEventListener('change', (e) => { if (e.target.id === 'titKind') { lDraft().kind = e.target.value; const au = tAudio(); au && au.tit && au.tit(ld.vol, ld.kind); render(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'misSound') { ensureDraft().misSound = e.target.value; render(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'blockSound') { ensureDraft().blockSound = e.target.value; render(); } });
 
@@ -397,6 +443,16 @@ document.addEventListener('click', async (e) => {
   }
   if (a === 'playb') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.block(ensureDraft().blockSound || 'sirene', true); } catch (x) { /* rien */ } return; }
   if (a === 'play') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.mis(ensureDraft().misSound); } catch (x) { /* rien */ } return; }
+  if (a === 'lon') { lDraft().on = !ld.on; render(); return; }
+  if (a === 'lprint') { lDraft().printOff = !ld.printOff; render(); return; }
+  if (a === 'lvol') { const l = lDraft(); l.vol = Math.max(0, Math.min(300, l.vol + Number(d.v))); const au = tAudio(); au && au.tit && au.tit(l.vol, l.kind); render(); return; }
+  if (a === 'lerr') { const l = lDraft(); l.err = Math.max(0, Math.min(300, l.err + Number(d.v))); const au = tAudio(); if (au && au.setErrVol) { au.setErrVol(l.err); try { au.error(); } catch (x) { /* rien */ } } render(); return; }
+  if (a === 'ldel') { const l = lDraft(); l.misDelay = Math.max(0, Math.min(60, l.misDelay + Number(d.v))); render(); return; }
+  if (a === 'ltest') { const au = tAudio(); au && au.tit && au.tit(lDraft().vol, ld.kind); return; }
+  if (a === 'letest') { const au = tAudio(); if (au && au.setErrVol) { au.setErrVol(lDraft().err); try { au.error(); } catch (x) { /* rien */ } } return; }
+  if (a === 'lsave') return saveListes();
+  if (a === 'mwin') { const r = ensureDraft(), w = d.w; if (isMisOff(r, w)) r.noMisPages = r.noMisPages.filter((x) => x.toLowerCase() !== w.toLowerCase()); else r.noMisPages.push(w); render(); return; }
+  if (a === 'mwadd') { const v = ($('#mwAdd').value || '').trim().toUpperCase(); if (!v) { toast('Écrivez le nom de la fenêtre'); return; } const r = ensureDraft(); if (!r.regions.some((x) => parseLine(x).p.toUpperCase() === v)) r.regions.push(v + ' = ' + v.charAt(0) + v.slice(1).toLowerCase()); render(); toast('✓ Ajoutée. N’oubliez pas « Enregistrer pour tous les PC »'); return; }
   if (a === 'annuler') { draft = null; render(); return; }
   if (a === 'save') return saveReglages();
   if (a === 'logout') { if (confirm('Se déconnecter du Google Sheet ?')) { store.set('cfgDraft', cfg); cfg = null; data = null; store.set('cfg', null); store.set('data', null); draft = null; render(); } return; }

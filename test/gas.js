@@ -60,6 +60,7 @@ hist.getRange(1, 1, 1, 11).setValues([['Date', 'Type', 'Tracking', 'Message', 'L
 const cache = {};
 const ctx = {
   SpreadsheetApp: { getActiveSpreadsheet: () => SS, flush() {} },
+  PropertiesService: (() => { const P = {}; const o = { getProperty: (k) => (k in P ? P[k] : null), setProperty(k, v) { P[k] = String(v); return o; }, setProperties(m) { for (const k in m) P[k] = String(m[k]); return o; }, deleteProperty(k) { delete P[k]; return o; }, getProperties: () => Object.assign({}, P) }; return { getScriptProperties: () => o, getDocumentProperties: () => o }; })(),
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
   CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put(k, v) { cache[k] = String(v); }, remove(k) { delete cache[k]; } }) },
   Utilities: {

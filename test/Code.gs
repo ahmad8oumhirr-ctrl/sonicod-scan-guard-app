@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.3.0';
+var SCRIPT = '2.3.1';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -671,6 +671,16 @@ function appAction_(ss, a) {
   if (q === 'debloquer') return appDebloquer_(ss, a, now);
   if (q === 'livEtat' || q === 'livChanger' || q === 'livSans' || q === 'livOubli') { var rl = livApp_(a, now); rl.app = 1; return rl; } // 2.3.0
   if (q === 'bonsExp') { var be = bonsExpLire_(ss, a, now, tz); be.app = 1; return be; } // 2.3.0
+  if (q === 'pcListes') { // 2.3.1 : délai du block orange, bouton Imprimer, son Tit / erreurs (tous les PC)
+    var pl = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null') || {};
+    var nl = JSON.parse(JSON.stringify(pl));
+    if (typeof a.misDelay === 'number') nl.misDelay = a.misDelay;
+    if (typeof a.printOff === 'boolean') nl.printOff = a.printOff;
+    if (a.son) nl.son = a.son; else delete nl.son;
+    var rp = listesSet_({ listes: nl }); rp.app = 1;
+    if (rp.ok) rp.listes = pcListes_();
+    return rp;
+  }
   if (q === 'bonListe') { var bl = bonListeLire_(ss, a); bl.app = 1; return bl; }
   if (q === 'fermer' || q === 'expedier' || q === 'tous') {
     var r = superAction_(ss, { quoi: q, pc: a.pc, onglet: a.onglet, valeur: a.valeur !== false, ids: a.ids });
@@ -687,8 +697,14 @@ function appAction_(ss, a) {
   return {
     ok: true, app: 1, script: SCRIPT, t: now.getTime(), heure: Utilities.formatDate(now, tz, 'HH:mm:ss'),
     bons: bons.bons, fermerOk: bons.fermerOk, expedies: bons.expedies, auto: bons.auto,
-    reglages: bons.reglages, pcs: bons.pcs, blocages: appBlocages_(ss, now), jour: journee_(ss, now, tz)
+    reglages: bons.reglages, pcs: bons.pcs, blocages: appBlocages_(ss, now), jour: journee_(ss, now, tz), listes: pcListes_()
   };
+}
+
+/** 2.3.1 : ce que l’application montre des listes communes (pas les étiquettes ni les Hubs). */
+function pcListes_() {
+  var l = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null') || {};
+  return { misDelay: l.misDelay == null ? null : l.misDelay, printOff: l.printOff === true, son: l.son || null };
 }
 
 /** Les lignes de « Blocages livreur » (les pages bloquées de tous les PC). */
@@ -1818,6 +1834,13 @@ function listesSet_(body) {
     hubNum: l.hubNum === true, hubNoFill: l.hubNoFill === true, printOff: l.printOff === true,
     misDelay: (typeof l.misDelay === 'number' && l.misDelay >= 0 && l.misDelay <= 60) ? Math.round(l.misDelay * 2) / 2 : null
   };
+  // 2.3.1 : le son « Tit » et le volume des erreurs, choisis depuis l’application (gardés si la liste vient d’un PC)
+  var prev = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null') || {};
+  if (l.son && typeof l.son === 'object') {
+    var nb = function (x, d) { x = Number(x); return isFinite(x) ? Math.max(0, Math.min(300, Math.round(x / 10) * 10)) : d; };
+    o.son = { on: l.son.on !== false, vol: nb(l.son.vol, 150), kind: ['sonicod', 'douchette', 'douchette1', 'caisse', 'aigu', 'ding'].indexOf(String(l.son.kind)) >= 0 ? String(l.son.kind) : 'sonicod', err: nb(l.son.err, 100), v: Date.now() };
+  } else if (prev.son) o.son = prev.son;
+  if (l.misDelay == null && prev.misDelay != null && l.keepDelay !== false) o.misDelay = prev.misDelay;
   var json = JSON.stringify(o);
   if (json.length > 8500) return { ok: false, error: 'Listes trop longues' };
   var v = Date.now();
