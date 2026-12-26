@@ -117,6 +117,7 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     // La sonnette (toutes les 3 s par PC) : sans verrou, sans lire la feuille.
     if (body.action === 'cmd') return reponse_(sonnette_(ss, body));
+    if ((body.action === 'impr' || body.action === 'imprGet') && !cleOk_(ss, body)) return reponse_({ ok: false, error: 'Clé secrète incorrecte' });
     if (body.action === 'impr') return reponse_(imprLog_(ss, body)); // v2.2.9 : étiquettes imprimées
     if (body.action === 'imprGet') return reponse_(impressionsLire_(ss, body)); // v2.2.9 : l’historique de tous les PC
     // 2.3.0 : le PC du bureau (compte manager) fait les changements de livreur demandés par l’application (sans verrou)
@@ -1814,7 +1815,8 @@ function listesSet_(body) {
     mikaList: (Array.isArray(l.mikaList) ? l.mikaList : []).map(function (x) { return clip(x, 80); }).filter(Boolean).slice(0, 150),
     hubsList: (Array.isArray(l.hubsList) ? l.hubsList : []).slice(0, 80).map(function (h) { h = h || {}; return { nom: clip(h.nom, 60), tel: clip(h.tel, 30), ville: clip(h.ville, 40) }; }).filter(function (h) { return h.nom; }),
     hubModel: clip(l.hubModel, 20),
-    hubNum: l.hubNum === true, hubNoFill: l.hubNoFill === true
+    hubNum: l.hubNum === true, hubNoFill: l.hubNoFill === true, printOff: l.printOff === true,
+    misDelay: (typeof l.misDelay === 'number' && l.misDelay >= 0 && l.misDelay <= 60) ? Math.round(l.misDelay * 2) / 2 : null
   };
   var json = JSON.stringify(o);
   if (json.length > 8500) return { ok: false, error: 'Listes trop longues' };

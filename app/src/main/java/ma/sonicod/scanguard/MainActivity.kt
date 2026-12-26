@@ -4,10 +4,6 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.util.Base64
-import androidx.core.content.FileProvider
-import java.io.File
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -88,56 +84,6 @@ class MainActivity : AppCompatActivity() {
                 val js = "window.__sgcb(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(text) + ")"
                 main.post { web.evaluateJavascript(js, null) }
             }
-        }
-
-        /** L’Excel d’un bon → WhatsApp (ou WhatsApp Business) : on choisit le groupe et on envoie. */
-        @JavascriptInterface
-        fun shareFile(name: String, b64: String, text: String) {
-            main.post {
-                try {
-                    val dir = File(cacheDir, "partage")
-                    dir.mkdirs()
-                    dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86400000L) it.delete() }
-                    val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").take(120)
-                    val f = File(dir, safe)
-                    f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
-                    val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fichiers", f)
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_TEXT, text)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    val wa = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
-                        try { packageManager.getPackageInfo(it, 0); true } catch (e: Exception) { false }
-                    }
-                    if (wa != null) startActivity(Intent(send).setPackage(wa))
-                    else startActivity(Intent.createChooser(send, "Envoyer l’Excel"))
-                } catch (e: Exception) {
-                    android.widget.Toast.makeText(this@MainActivity, "Partage impossible : " + (e.message ?: ""), android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        // ---- Envoi automatique sur WhatsApp (service d’accessibilité WaSender)
-        @JavascriptInterface
-        fun waConfig(json: String) { try { Wa.setConfig(this@MainActivity, json) } catch (e: Exception) { } }
-        @JavascriptInterface
-        fun waStatus(): String {
-            val on = try {
-                (android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "").contains("$packageName/")
-            } catch (e: Exception) { false }
-            return JSONObject().put("svc", on).put("log", Wa.log(this@MainActivity)).toString()
-        }
-        @JavascriptInterface
-        fun waOpen() { main.post { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-        @JavascriptInterface
-        fun waSend(id: String, group: String, livreur: String) {
-            val p = Wa.prefs(this@MainActivity)
-            val q = try { org.json.JSONArray(p.getString("queue", "[]")) } catch (e: Exception) { org.json.JSONArray() }
-            q.put(JSONObject().put("id", id).put("g", group).put("livreur", livreur))
-            p.edit().putString("queue", q.toString()).apply()
-            Wa.logSet(this@MainActivity, id, JSONObject().put("id", id).put("livreur", livreur).put("g", group).put("etat", "attente").put("msg", "En attente").put("t", System.currentTimeMillis()))
         }
 
         @JavascriptInterface

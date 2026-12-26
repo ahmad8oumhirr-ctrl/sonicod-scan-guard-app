@@ -125,7 +125,6 @@ async function refresh(force) {
   if (!force && document.visibilityState === 'hidden') return;
   loading = true;
   try {
-    if (tab === 'livreur') livRefresh();
     const r = await api({ quoi: 'etat' });
     if (!r || !r.ok) { error = (r && r.error) || 'Erreur du Google Sheet'; if (r && /superviseur|secr/i.test(error)) error += ' — touchez « Déconnexion » dans Réglages pour corriger.'; }
     else {
@@ -180,7 +179,7 @@ function topBar(title, subt, back) {
 }
 function nav() {
   const nb = data ? (data.blocages || []).filter((b) => !pending['deb:' + b.id]).length : 0;
-  return `<div class="nav">${[['accueil', '🏠', 'Accueil'], ['blocages', '🔒', 'Blocages', nb], ['bons', '📦', 'Bons'], ['livreur', '🚚', 'Livreur', livD ? (livD.sans || []).length : 0], ['historique', '🕘', 'Historique'], ['reglages', '⚙️', 'Réglages']]
+  return `<div class="nav">${[['accueil', '🏠', 'Accueil'], ['blocages', '🔒', 'Blocages', nb], ['bons', '📦', 'Bons'], ['historique', '🕘', 'Historique'], ['reglages', '⚙️', 'Réglages']]
     .map(([k, i, l, b]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><b>${i}</b>${l}${b ? `<span class="bd">${b}</span>` : ''}</button>`).join('')}</div>`;
 }
 const errBox = () => (error ? `<div class="err">⚠️ ${esc(error)}</div>` : '');
@@ -248,139 +247,9 @@ function vBons() {
     ${b.fait ? '' : `<div class="two"><button class="btn ${ne ? 'r' : 'gh'}" data-a="fer" data-k="${esc(k)}" ${ne && !pf && b.peut ? '' : 'disabled'}>${pf ? '<span class="sp"></span> Envoi…' : '✖ Fermer les erreurs'}</button>
     <button class="btn" data-a="exp" data-k="${esc(k)}" ${pe || b.expedier ? 'disabled' : ''}>${pe || b.expedier ? '<span class="sp"></span> Expédition…' : '📤 Expédier Tout Colis'}</button></div>`}</div>`;
   }).join('') : '<div class="empty"><b>📦</b>Aucun bon ouvert pour le moment.</div>'}
-  ${vBonsExp()}
+  ${(data && data.expedies || []).length ? `<div class="h" style="margin-top:14px">Expédiés aujourd’hui</div><div class="card" style="padding:4px 12px">${data.expedies.slice(0, 15).map((e) => `<div class="row"><span>${esc(e.livreur || e.page || '—')}<br><small style="color:var(--mu)">${esc(e.poste)}</small></span><span class="pill g">${hm(e.t)}</span></div>`).join('')}</div>` : ''}
   </div>` + nav();
 }
-// ---------------------------------------------------------------- 📊 Bons expédiés : l’Excel de chaque bon, envoyé sur WhatsApp
-let bexJour = '', bexD = null, bexBusy = {}, bexAt = 0;
-const isoJour = (dt) => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-async function bexLoad(force) {
-  const j = bexJour || isoJour(new Date());
-  if (!force && bexD && bexD.jour === j && Date.now() - bexAt < 15000) return;
-  bexAt = Date.now();
-  try {
-    const r = await api({ quoi: 'bonsExp', jour: j });
-    if (r && r.ok && Array.isArray(r.bons)) bexD = r;
-    else if (r && r.ok) bexD = { jour: j, bons: [], vieux: true };
-  } catch (e) { /* hors ligne */ }
-  if (tab === 'bons') render();
-}
-// ---------------------------------------------------------------- 📲 envoi automatique : chaque bon expédié → son groupe WhatsApp
-let wa = store.get('wa', null) || { on: false, rules: [] }, waShow = false, waSt = { svc: false, log: [] };
-const waN = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-function waGroup(liv, page) {
-  const hay = waN(liv + ' ' + page);
-  for (const r of wa.rules) { const k = waN(r.k); if (k && r.g && new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])').test(hay)) return r.g; }
-  return '';
-}
-function waPush() {
-  store.set('wa', wa);
-  try { if (window.SGAndroid && SGAndroid.waConfig && cfg) SGAndroid.waConfig(JSON.stringify({ url: cfg.url, key: cfg.key, sup: cfg.sup, on: !!wa.on, rules: wa.rules })); } catch (e) { /* rien */ }
-}
-function waPoll() { try { if (window.SGAndroid && SGAndroid.waStatus) waSt = JSON.parse(SGAndroid.waStatus()) || waSt; } catch (e) { /* rien */ } }
-const waAndroid = () => !!(window.SGAndroid && SGAndroid.waStatus);
-function vWa() {
-  waPoll();
-  const svc = waSt.svc;
-  return `<div class="card" style="margin-top:12px;padding:4px 12px"><div class="tg link" data-a="wash"><span>📲 Envoi automatique WhatsApp</span><span class="pill ${wa.on && svc ? 'g' : ''}">${wa.on ? (svc ? '✓ activé' : '⚠️ accessibilité') : 'désactivé'} · ${wa.rules.length} groupe${wa.rules.length > 1 ? 's' : ''} ${waShow ? '▴' : '▾'}</span></div>
-  ${waShow ? `<div style="padding:6px 0 10px">
-  <div class="note">Quand un bon est expédié, l’Excel part tout seul au groupe de son livreur (le téléphone doit être allumé et déverrouillé ; WhatsApp s’ouvre quelques secondes).</div>
-  <div class="tg" data-a="waon" style="cursor:pointer"><span>Envoyer automatiquement</span><span class="sw ${wa.on ? 'on' : ''}" style="display:inline-block;width:44px;height:24px;border-radius:12px;background:${wa.on ? '#22c55e' : '#3a3f4a'};position:relative"><i style="position:absolute;top:3px;left:${wa.on ? 23 : 3}px;width:18px;height:18px;border-radius:9px;background:#fff"></i></span></div>
-  ${waAndroid() ? (svc ? '<div class="note">✓ « Scan Guard · Envoi WhatsApp » est activé dans Accessibilité.</div>' : `<div class="err">Il faut activer « Scan Guard · Envoi WhatsApp » une fois dans Accessibilité.<button class="btn o" data-a="waopen" style="margin-top:8px">Ouvrir Accessibilité</button></div>`) : '<div class="note">(dans l’application Android seulement)</div>'}
-  <div class="h" style="margin-top:10px">Livreur / Hub → Groupe WhatsApp</div>
-  ${wa.rules.map((r, i) => `<div class="row"><span><b>${esc(r.k)}</b> → ${esc(r.g)}</span><button class="chip" data-a="wadel" data-i="${i}">🗑</button></div>`).join('') || '<div class="note">Aucun groupe.</div>'}
-  <input class="inp" id="waK" placeholder="Mot du livreur ou du hub (ex. Tanger)" autocorrect="off">
-  <input class="inp" id="waG" placeholder="Nom exact du groupe WhatsApp" autocorrect="off" style="margin-top:6px">
-  <button class="btn" data-a="waadd" style="margin-top:6px">➕ Ajouter</button>
-  </div>` : ''}</div>`;
-}
-const waPill = (id) => {
-  const x = (waSt.log || []).find((l) => l.id === id);
-  if (!x) return '';
-  const c = x.etat === 'fait' ? 'g' : x.etat === 'erreur' || x.etat === 'sans' ? 'r' : 'o';
-  const t = x.etat === 'fait' ? '✓ envoyé · ' + esc(x.g) : x.etat === 'erreur' ? '⚠️ ' + esc(x.msg) : x.etat === 'sans' ? 'pas de groupe' : '⏳ ' + esc(x.g);
-  return `<br><span class="pill ${c}" style="font-size:11px">${t}</span>`;
-};
-setInterval(() => { if (tab === 'bons' && waAndroid() && document.visibilityState !== 'hidden') { const before = JSON.stringify(waSt.log); waPoll(); if (JSON.stringify(waSt.log) !== before) render(); } }, 3000);
-
-function vBonsExp() {
-  const auj = isoJour(new Date()), hier = isoJour(new Date(Date.now() - 86400000)), j = bexJour || auj;
-  if (!bexD || bexD.jour !== j || Date.now() - bexAt > 15000) setTimeout(() => bexLoad(false), 0);
-  const l = bexD && bexD.jour === j ? bexD.bons : null;
-  const d = j.split('-').reverse().join('/');
-  return `<div class="h" style="margin-top:14px;display:flex;align-items:center;gap:6px">📊 Bons expédiés · Excel
-  <span style="margin-left:auto;display:flex;gap:4px">${[[auj, 'Aujourd’hui'], [hier, 'Hier']].map(([v, t]) => `<button class="chip" data-a="bexj" data-v="${v}" style="${j === v ? 'background:var(--org);color:#000' : ''}">${t}</button>`).join('')}
-  <input type="date" id="bexDate" value="${j}" max="${auj}" style="background:#1b1f27;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:2px 4px;font-size:12px;width:118px"></span></div>
-  ${bexD && bexD.vieux ? '<div class="err">Il faut Code.gs 2.3.0 dans le Google Sheet.</div>' : ''}
-  <div class="card" style="padding:4px 12px">${l == null ? '<div class="note" style="padding:10px 0"><span class="sp"></span> Chargement…</div>' : l.length ? l.map((b) => `<div class="row" style="gap:8px"><span style="min-width:0"><b>${esc(b.livreur || b.page || '—')}</b><br><small style="color:var(--mu)">${esc(b.heure.slice(0, 5))} · ${esc(b.poste)} · <b style="color:var(--tx)">${b.n} colis</b></small>${waPill(b.id)}</span>
-  <button class="btn" data-a="bexs" data-id="${esc(b.id)}" style="width:auto;padding:8px 12px;white-space:nowrap;background:#25D366;color:#063;border:0;font-weight:700" ${bexBusy[b.id] ? 'disabled' : ''}>${bexBusy[b.id] ? '<span class="sp"></span>' : '📊 WhatsApp'}</button></div>`).join('') : `<div class="note" style="padding:10px 0">Aucun bon expédié le ${d}.</div>`}</div>
-  <div class="note">Touchez « 📊 WhatsApp » : l’Excel du bon part au groupe réglé ci-dessous (sinon WhatsApp s’ouvre et vous choisissez le groupe).</div>${vWa()}`;
-}
-
-// A tiny .xlsx writer (no library): 1 sheet, text and numbers, a zip without compression.
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-function zip(files) {
-  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
-  const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
-  for (const [name, text] of files) {
-    const nb = enc.encode(name), db = enc.encode(text), c = crc32(db);
-    const h = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0)]);
-    parts.push(h, nb, db);
-    cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(db.length), ...u32(db.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
-    off += h.length + nb.length + db.length;
-  }
-  const cs = cen.reduce((a, x) => a + x.length, 0);
-  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cs), ...u32(off), ...u16(0)]);
-  const all = [...parts, ...cen, end], out = new Uint8Array(all.reduce((a, x) => a + x.length, 0)); let p = 0;
-  for (const x of all) { out.set(x, p); p += x.length; }
-  return out;
-}
-function xlsx(rows, widths, bold) {
-  const x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-  const col = (i) => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  const data = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => v === '' || v == null ? '' : typeof v === 'number' ? `<c r="${col(ci)}${ri + 1}"${bold.has(ri) ? ' s="1"' : ''}><v>${v}</v></c>` : `<c r="${col(ci)}${ri + 1}" t="inlineStr"${bold.has(ri) ? ' s="1"' : ''}><is><t xml:space="preserve">${x(v)}</t></is></c>`).join('')}</row>`).join('');
-  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  return zip([
-    ['[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
-    ['_rels/.rels', X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bon" sheetId="1" r:id="rId1"/></sheets></workbook>'],
-    ['xl/_rels/workbook.xml.rels', X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-    ['xl/styles.xml', X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-    ['xl/worksheets/sheet1.xml', X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${data}</sheetData></worksheet>`]
-  ]);
-}
-function bonXlsx(b) {
-  const l = b.colis || [];
-  const has = (k) => l.some((o) => o[k]);
-  const cols = [['N°', 5, (o, i) => i + 1], ['Tracking', 16, (o) => o.c]];
-  if (has('v')) cols.push(['Ville', 16, (o) => o.v || '']);
-  if (has('n')) cols.push(['Client', 18, (o) => o.n || '']);
-  if (has('p')) cols.push(['Téléphone', 13, (o) => o.p || '']);
-  if (has('x')) cols.push(['Prix', 8, (o) => (/^\d+(\.\d+)?$/.test(o.x || '') ? Number(o.x) : o.x || '')]);
-  if (has('s')) cols.push(['Vendeur', 16, (o) => o.s || '']);
-  if (has('t')) cols.push(['Scanné à', 9, (o) => (o.t ? hm(o.t) : '')]);
-  const rows = [['Livreur', b.livreur || ''], ['Date', b.date + ' ' + (b.heure || '').slice(0, 5)], ['PC', b.poste || ''], ['Colis', l.length], [], cols.map((c) => c[0]), ...l.map((o, i) => cols.map((c) => c[2](o, i)))];
-  return xlsx(rows, cols.map((c) => c[1]), new Set([0, 1, 2, 3, 5]));
-}
-function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
-async function bexShare(id) {
-  const bb = ((bexD && bexD.bons) || []).find((x) => x.id === id) || {};
-  const g = waGroup(bb.livreur, bb.page);
-  if (g && waSt.svc && window.SGAndroid && SGAndroid.waSend) { SGAndroid.waSend(id, g, bb.livreur || ''); waPoll(); render(); toast('📲 Envoi au groupe « ' + g + ' »…'); return; }
-  bexBusy[id] = 1; render();
-  try {
-    const r = await api({ quoi: 'bonListe', id });
-    if (!r || !r.ok || !r.bon) { toast('⚠️ ' + ((r && r.error) || 'Bon introuvable')); return; }
-    const b = r.bon;
-    const name = ('Bon ' + (b.livreur || 'livreur') + ' ' + b.date.replace(/\//g, '-') + ' ' + (b.heure || '').slice(0, 5).replace(':', 'h')).replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.xlsx';
-    const text = '📦 Bon ' + (b.livreur || '') + ' — ' + b.date + ' ' + (b.heure || '').slice(0, 5) + ' — ' + (b.colis || []).length + ' colis';
-    const data = b64(bonXlsx(b));
-    if (window.SGAndroid && SGAndroid.shareFile) SGAndroid.shareFile(name, data, text);
-    else { const a = document.createElement('a'); a.href = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + data; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('📥 ' + name); }
-  } catch (x) { toast('⚠️ ' + x.message); } finally { delete bexBusy[id]; render(); }
-}
-
 function vHistorique() {
   const j = (data && data.jour) || {};
   const q = histQ.trim().toLowerCase();
@@ -466,79 +335,23 @@ function vEdit() {
 }
 let editI = null;
 
-// ---------------------------------------------------------------- 🚚 Livreur : changer le livreur d’une commande (le PC du bureau le fait dans Sonicod)
-let livD = store.get('livD', null), livT = '', livQ = '', livSel = null, livBusy = false, livOpen = false;
-async function livRefresh(quoi, extra) {
-  try {
-    const r = await api(Object.assign({ quoi: quoi || 'livEtat' }, extra || {}));
-    if (r && r.ok) {
-      if (r.drivers === undefined) { error = 'Le Google Sheet a une ancienne version du code (il faut Code.gs 2.3.0).'; return r; }
-      const old = livD; livD = r; store.set('livD', r);
-      if (old) for (const j of r.jobs || []) { const o = (old.jobs || []).find((x) => x.id === j.id); if (o && o.etat !== j.etat && (j.etat === 'fait' || j.etat === 'erreur')) { toast((j.etat === 'fait' ? '✅ ' : '⚠️ ') + j.tracking + ' : ' + (j.msg || '')); try { navigator.vibrate && navigator.vibrate(j.etat === 'fait' ? 80 : [200, 100, 200]); } catch (e) { /* rien */ } } }
-    }
-    return r;
-  } catch (x) { return { ok: false, error: x.message }; } finally { if (!quoi) render(); }
-}
-const trkOk = (t) => /^[A-Z]{1,3}\d{7,12}$/.test(t);
-function vLivreur() {
-  const d = livD || {}, b = d.bureau || {};
-  const drv = d.drivers || [], sans = d.sans || [], jobs = d.jobs || [];
-  const q = livQ.toLowerCase().trim();
-  const list = drv.filter((x) => !q || x.n.toLowerCase().includes(q) || x.id === q);
-  const sel = drv.find((x) => x.id === livSel);
-  const t = livT.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const etat = (j) => (j.etat === 'fait' ? '<span class="pill g">✓ Fait</span>' : j.etat === 'erreur' ? '<span class="pill r">✗ Erreur</span>' : '<span class="pill o"><span class="sp"></span> ' + (j.etat === 'encours' ? 'En cours' : 'En attente') + '</span>');
-  return topBar('Changer le livreur', b.ok ? '● PC du bureau en ligne' + (b.poste ? ' · ' + b.poste : '') : (b.vu ? 'PC du bureau vu à ' + hm(b.vu) : 'PC du bureau pas encore vu')) + `<div class="main">${errBox()}
-  ${b.ok ? '' : `<div class="err">⚠️ Le PC du bureau ne répond pas. Sur ce PC : Scan Guard › Réglages › cochez « Ce PC est le PC du bureau » et laissez une page manager.sonicod.ma ouverte. Les demandes attendent et se font dès qu’il revient.</div>`}
-  <div class="card"><div class="h">1 · La commande</div>
-  <input class="inp" id="lT" placeholder="Tracking (ex. N616556040)" value="${esc(livT)}" autocapitalize="characters" autocorrect="off" style="font-size:18px;letter-spacing:1px">
-  ${t && !trkOk(t) ? '<div class="note">Un tracking ressemble à N616556040.</div>' : ''}</div>
-  <div class="card"><div class="h">2 · Le nouveau livreur ${sel ? '<span class="pill g">' + esc(sel.n) + '</span>' : ''}</div>
-  ${drv.length ? `<input class="inp" id="lQ" placeholder="🔎 Chercher un livreur (${drv.length})" value="${esc(livQ)}" autocorrect="off">
-  <div style="max-height:${livOpen || q ? 300 : 150}px;overflow:auto;margin-top:6px">${list.slice(0, 80).map((x) => `<div class="row" data-a="lsel" data-id="${esc(x.id)}" style="cursor:pointer;${x.id === livSel ? 'background:rgba(34,197,94,.15);border-radius:8px' : ''}"><span>${x.id === livSel ? '✓ ' : ''}${esc(x.n)}</span><span class="note">${esc(x.id)}</span></div>`).join('') || '<div class="note">Aucun livreur avec ce nom.</div>'}</div>
-  ${!q && list.length > 5 ? `<button class="btn" data-a="lmore" style="margin-top:6px">${livOpen ? 'Moins' : 'Voir tous les livreurs'}</button>` : ''}` : '<div class="note">La liste des livreurs arrive du PC du bureau…</div>'}</div>
-  <button class="btn o" data-a="lgo" ${livBusy ? 'disabled' : ''}>${livBusy ? '<span class="sp"></span> Envoi…' : '🚚 Changer le livreur'}</button>
-  <div class="card" style="margin-top:12px"><div class="h">Commandes sans livreur (${sans.length}) <span class="note">${d.sansAt ? '· ' + hm(d.sansAt) : ''}</span> <button class="btn" data-a="lsans" style="width:auto;padding:4px 10px;margin-left:auto;display:inline-block">⟳</button></div>
-  ${sans.length ? sans.map((o) => `<div class="row" data-a="lpick" data-t="${esc(o.t)}" style="cursor:pointer"><span><b>${esc(o.t)}</b><br><small class="note">${esc([o.v, o.c, o.p].filter(Boolean).join(' · '))}</small></span><span><span class="pill">${esc(o.x ? o.x + ' DH' : '')}</span> ›</span></div>`).join('') : '<div class="note">Aucune commande sans livreur 👍</div>'}</div>
-  <div class="card"><div class="h">Demandes ${jobs.some((j) => j.etat === 'fait' || j.etat === 'erreur') ? '<button class="btn" data-a="loubli" style="width:auto;padding:4px 10px;margin-left:auto;display:inline-block">Effacer</button>' : ''}</div>
-  ${jobs.length ? jobs.map((j) => `<div class="row"><span><b>${esc(j.tracking)}</b> → ${esc(j.dn || j.driver)}<br><small class="note">${hm(j.t)}${j.msg ? ' · ' + esc(j.msg) : ''}</small></span><span>${etat(j)}</span></div>`).join('') : '<div class="note">Aucune demande.</div>'}</div>
-  </div>` + nav();
-}
-async function livGo() {
-  const t = livT.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const sel = ((livD && livD.drivers) || []).find((x) => x.id === livSel);
-  if (!trkOk(t)) { toast('Écrivez le tracking de la commande'); return; }
-  if (!sel) { toast('Choisissez le livreur'); return; }
-  if (!confirm(t + ' → ' + sel.n + ' ?')) return;
-  livBusy = true; render();
-  const r = await livRefresh('livChanger', { tracking: t, driver: sel.id, dn: sel.n });
-  livBusy = false;
-  if (r && r.ok) { toast('📤 Envoyé au PC du bureau'); livT = ''; livSel = null; livQ = ''; } else toast('⚠️ ' + ((r && r.error) || 'Erreur'));
-  render(); setTimeout(() => livRefresh(), 3000); setTimeout(() => livRefresh(), 8000);
-}
-
 // ---------------------------------------------------------------- render + events
 function render() {
   const el = $('#app');
   const st = $('.main') ? $('.main').scrollTop : 0;
   const ae = document.activeElement, aid = ae && ae.id, pos = ae && ae.selectionStart;
-  if (aid === 'waK' || aid === 'waG' || aid === 'lT' || aid === 'lQ' || aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
+  if (aid === 'subTa' || aid === 'eC' || aid === 'eP' || aid === 'cUrl' || aid === 'cKey' || aid === 'cSup') return; // typing: do not redraw
   let h;
   if (!cfg) h = vConnexion();
   else if (editI !== null) h = vEdit();
   else if (sub) h = vSub();
-  else h = { accueil: vAccueil, blocages: vBlocages, bons: vBons, historique: vHistorique, reglages: vReglages, livreur: vLivreur }[tab]();
+  else h = { accueil: vAccueil, blocages: vBlocages, bons: vBons, historique: vHistorique, reglages: vReglages }[tab]();
   el.innerHTML = h;
   if ($('.main') && prevView === view()) $('.main').scrollTop = st;
   prevView = view();
   if (aid && $('#' + aid)) { const n = $('#' + aid); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* rien */ } }
 }
 let prevView = '';
-function renderLivList() {
-  const box = $('#lQ') && $('#lQ').nextElementSibling; if (!box) return;
-  const tmp = document.createElement('div'); tmp.innerHTML = vLivreur();
-  const nb = tmp.querySelector('#lQ'); if (nb && nb.nextElementSibling) box.outerHTML = nb.nextElementSibling.outerHTML;
-}
 const view = () => (cfg ? tab + '|' + (sub || '') + '|' + editI : 'login');
 
 function saveSub() {
@@ -555,10 +368,7 @@ window.sgBack = () => goBack();   // Android back button
 document.addEventListener('input', (e) => {
   if (e.target.id === 'hq') { histQ = e.target.value; render(); }
   if (e.target.id === 'vq') { villeQ = e.target.value; render(); }
-  if (e.target.id === 'lT') livT = e.target.value;
-  if (e.target.id === 'lQ') { livQ = e.target.value; renderLivList(); }
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'bexDate' && e.target.value) { bexJour = e.target.value; render(); bexLoad(true); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'misSound') { ensureDraft().misSound = e.target.value; render(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'blockSound') { ensureDraft().blockSound = e.target.value; render(); } });
 
@@ -566,7 +376,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-tab],[data-a],[data-f],[data-sw],[data-th],[data-mode],[data-sub]');
   if (!b) return;
   const d = b.dataset;
-  if (d.tab) { tab = d.tab; sub = null; editI = null; if (d.f) histF = d.f; if (tab === 'livreur') livRefresh(); render(); $('.main') && ($('.main').scrollTop = 0); return; }
+  if (d.tab) { tab = d.tab; sub = null; editI = null; if (d.f) histF = d.f; render(); $('.main') && ($('.main').scrollTop = 0); return; }
   if (d.f) { histF = d.f; render(); return; }
   if (d.sw) { ensureDraft()[d.sw] = !draft[d.sw]; render(); return; }
   if (d.th) { const r = ensureDraft(); r.threshold = Math.min(50, Math.max(1, r.threshold + Number(d.th))); render(); return; }
@@ -574,23 +384,6 @@ document.addEventListener('click', async (e) => {
   if (d.sub) { sub = d.sub; render(); return; }
   const a = d.a;
   if (a === 'back') { goBack(); return; }
-  if (a === 'lsel') { livSel = d.id; livT = ($('#lT') && $('#lT').value) || livT; $('#lQ') && $('#lQ').blur(); $('#lT') && $('#lT').blur(); render(); return; }
-  if (a === 'bexj') { bexJour = d.v; render(); bexLoad(true); return; }
-  if (a === 'bexs') return bexShare(d.id);
-  if (a === 'wash') { waShow = !waShow; render(); return; }
-  if (a === 'waon') { wa.on = !wa.on; waPush(); render(); toast(wa.on ? '📲 Les prochains bons partent tout seuls' : 'Envoi automatique arrêté'); return; }
-  if (a === 'waopen') { try { SGAndroid.waOpen(); } catch (x) { /* rien */ } return; }
-  if (a === 'wadel') { wa.rules.splice(Number(d.i), 1); waPush(); render(); return; }
-  if (a === 'waadd') {
-    const k = ($('#waK').value || '').trim(), g = ($('#waG').value || '').trim();
-    if (!k || !g) { toast('Écrivez le mot (ex. Tanger) et le nom du groupe'); return; }
-    wa.rules.push({ k, g }); waPush(); $('#waK').value = ''; $('#waG').value = ''; $('#waK').blur(); $('#waG').blur(); render(); return;
-  }
-  if (a === 'lmore') { livOpen = !livOpen; render(); return; }
-  if (a === 'lpick') { livT = d.t; render(); toast('Choisissez maintenant le livreur pour ' + d.t); return; }
-  if (a === 'lgo') { livT = ($('#lT') && $('#lT').value) || livT; return livGo(); }
-  if (a === 'lsans') { toast('⟳ Le PC du bureau relit les commandes sans livreur…'); await livRefresh('livSans'); render(); setTimeout(() => livRefresh(), 8000); setTimeout(() => livRefresh(), 16000); return; }
-  if (a === 'loubli') { await livRefresh('livOubli'); render(); return; }
   if (a === 'refresh') { refresh(true); return; }
   if (a === 'connect') return connect();
   if (a === 'copy') { copy(d.v); return; }
@@ -628,7 +421,7 @@ async function connect() {
   $('#cBtn').innerHTML = '<span class="sp"></span> Connexion…'; $('#cBtn').disabled = true;
   try {
     const r = await api({ quoi: 'etat' }, c);
-    if (r && r.ok && r.app) { cfg = c; store.set('cfg', c); setTimeout(waPush, 0); data = r; store.set('data', r); lastOk = Date.now(); error = ''; tab = 'accueil'; }
+    if (r && r.ok && r.app) { cfg = c; store.set('cfg', c); data = r; store.set('data', r); lastOk = Date.now(); error = ''; tab = 'accueil'; }
     else error = r && r.ok ? 'Le Google Sheet a une ancienne version du code (il faut Code.gs 2.2.0).' : ((r && r.error) || 'Connexion refusée');
   } catch (x) { error = x.message; }
   render();
@@ -673,7 +466,6 @@ async function saveReglages() {
 }
 
 if (cfg && data) lastOk = 0;
-setTimeout(waPush, 500);
 render();
 refresh(true);
 </script></body></html>

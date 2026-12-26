@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="wa_desc">Scan Guard envoie l’Excel de chaque bon expédié au groupe WhatsApp que vous avez choisi dans l’application (Bons › Groupes WhatsApp). Il ouvre WhatsApp, choisit le groupe et touche « Envoyer ». Il ne lit rien d’autre.</string>
-    <string name="wa_label">Scan Guard · Envoi WhatsApp</string>
-</resources>
