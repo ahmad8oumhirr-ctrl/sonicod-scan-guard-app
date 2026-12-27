@@ -306,7 +306,7 @@ function vReglages() {
   </div>` + nav();
 }
 // 1.7.0: son « Tit », volume des erreurs, délai du block orange, bouton « Imprimer ▾ » — pour tous les PC
-const TITS = [['sonicod', 'Ding (le son de la vidéo)'], ['douchette', 'Bip douchette + ding'], ['douchette1', 'Bip douchette seul'], ['caisse', 'Bip caisse (court)'], ['aigu', 'Bip aigu (très fort)'], ['ding', 'Ding']];
+const TITS = [['sonicod', 'Ding (le son de la vidéo)'], ['video', 'Ding vidéo (fidèle, long)'], ['clair', 'Ding clair (vidéo + tik)'], ['cristal', 'Ding cristal'], ['rapide', 'Ding rapide (court)'], ['douchette', 'Bip douchette + ding'], ['douchette1', 'Bip douchette seul'], ['caisse', 'Bip caisse (court)'], ['aigu', 'Bip aigu (très fort)'], ['ding', 'Ding']];
 function lCur() { const l = (data && data.listes) || {}; const so = l.son || {}; return { misDelay: l.misDelay == null ? 2 : Number(l.misDelay), printOff: l.printOff === true, on: so.on !== false, vol: so.vol == null ? 150 : Number(so.vol), kind: so.kind || 'sonicod', err: so.err == null ? 100 : Number(so.err), set: !!so.v }; }
 function lDraft() { if (!ld) ld = lCur(); return ld; }
 const lDirty = () => ld && JSON.stringify(ld) !== JSON.stringify(lCur());

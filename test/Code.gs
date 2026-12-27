@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.3.1';
+var SCRIPT = '2.3.2';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -1838,7 +1838,7 @@ function listesSet_(body) {
   var prev = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null') || {};
   if (l.son && typeof l.son === 'object') {
     var nb = function (x, d) { x = Number(x); return isFinite(x) ? Math.max(0, Math.min(300, Math.round(x / 10) * 10)) : d; };
-    o.son = { on: l.son.on !== false, vol: nb(l.son.vol, 150), kind: ['sonicod', 'douchette', 'douchette1', 'caisse', 'aigu', 'ding'].indexOf(String(l.son.kind)) >= 0 ? String(l.son.kind) : 'sonicod', err: nb(l.son.err, 100), v: Date.now() };
+    o.son = { on: l.son.on !== false, vol: nb(l.son.vol, 150), kind: ['sonicod', 'video', 'clair', 'cristal', 'rapide', 'douchette', 'douchette1', 'caisse', 'aigu', 'ding'].indexOf(String(l.son.kind)) >= 0 ? String(l.son.kind) : 'sonicod', err: nb(l.son.err, 100), v: Date.now() };
   } else if (prev.son) o.son = prev.son;
   if (l.misDelay == null && prev.misDelay != null && l.keepDelay !== false) o.misDelay = prev.misDelay;
   var json = JSON.stringify(o);

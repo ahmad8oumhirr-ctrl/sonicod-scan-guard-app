@@ -434,7 +434,29 @@
             o.connect(e); e.connect(g); o.start(at); o.stop(at + dur + 0.3);
           }
         };
-        if (kind === 'sonicod' || !kind) { // the chime of the agence video only (the douchette beeps by itself): A6, C7, D7
+        // v2.0.2: the chime of the agence video, re-made closer (A6 + C7 together, D7 after, long soft ring) + 3 variations
+        const note = (f, at, a, tau, att, sh, oc, inh) => {
+          const part = (fr, amp, tt) => {
+            if (!amp) return;
+            const o = ctx.createOscillator(), e = ctx.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(fr, at);
+            e.gain.setValueAtTime(0.0001, at);
+            e.gain.linearRampToValueAtTime(amp * 0.85 * lvl, at + att);
+            e.gain.setTargetAtTime(0.0001, at + att, tt);
+            o.connect(e); e.connect(g); o.start(at); o.stop(at + att + tt * 7);
+          };
+          part(f, a * (sh ? 0.6 : 1), tau);
+          if (sh) part(f + sh, a * 0.4, tau);       // a slow shimmer, like the real chime
+          part(f * 2, a * (oc || 0), tau * 0.35);    // a little octave: presence
+          part(f * 2.76, a * (inh || 0), tau * 0.2); // glass
+        };
+        const tick = (at) => { const o = ctx.createOscillator(), e = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(4200, at); e.gain.setValueAtTime(0.35 * lvl, at); e.gain.setTargetAtTime(0.0001, at, 0.003); o.connect(e); e.connect(g); o.start(at); o.stop(at + 0.03); };
+        const A = 1754, C = 2088, D = 2347;
+        if (kind === 'video') { note(A, t0, 0.55, 0.85, 0.05, 1.2); note(C, t0, 0.2, 0.75, 0.05, 0.9); note(D, t0 + 0.15, 0.55, 0.85, 0.08, 1.0); }
+        else if (kind === 'clair') { tick(t0); note(A, t0, 0.55, 0.38, 0.008, 1.6, 0.12); note(C, t0, 0.2, 0.34, 0.008, 1.2, 0.08); note(D, t0 + 0.12, 0.6, 0.38, 0.008, 1.4, 0.12); }
+        else if (kind === 'cristal') { note(A, t0, 0.5, 0.42, 0.006, 1.6, 0.1, 0.18); note(C, t0, 0.18, 0.38, 0.006, 1.2, 0.05, 0.1); note(D, t0 + 0.12, 0.55, 0.42, 0.006, 1.4, 0.1, 0.18); }
+        else if (kind === 'rapide') { tick(t0); note(A, t0, 0.6, 0.2, 0.006, 1.6, 0.1); note(C, t0, 0.2, 0.18, 0.006, 0, 0.05); note(D, t0 + 0.07, 0.6, 0.2, 0.006, 1.4, 0.1); }
+        else if (kind === 'sonicod' || !kind) { // the chime of the agence video only (the douchette beeps by itself): A6, C7, D7
           ring(1754, t0, 0.65, 0.56); ring(2088, t0 + 0.09, 0.65, 0.46); ring(2347, t0 + 0.18, 0.65, 0.56);
         } else if (kind === 'douchette' || kind === 'douchette1') { // the douchette's own beep (from the agence video): 2 700 Hz, 110 ms
           beep(2700, t0, 0.11, 'sine', 0.75); beep(5400, t0, 0.11, 'sine', 0.12); beep(8100, t0, 0.11, 'sine', 0.16);
