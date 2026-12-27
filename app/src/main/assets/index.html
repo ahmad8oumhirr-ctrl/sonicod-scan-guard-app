@@ -324,7 +324,7 @@ function vSonPc() {
   <div class="tg"><span>🖨️ Bouton « Imprimer ▾ » sur les PC</span><button class="sw ${l.printOff ? '' : 'on'}" data-a="lprint"></button></div>
   <div class="tg"><span>🗣️ Rappel « Rescannez-les » oubliés</span><button class="sw ${l.rsOn ? 'on' : ''}" data-a="lrs"></button></div>
   <div class="tg"><span>Le redire toutes les</span><div class="step"><button data-a="lrse" data-v="-0.5">−</button><b style="min-width:64px;text-align:center">${l.rsEvery} min</b><button data-a="lrse" data-v="0.5">+</button></div></div>
-  <div class="tg" style="display:block"><span>Phrase ({ville} = la fenêtre)</span><input class="inp" id="rsTxt" dir="auto" style="margin:6px 0 0" placeholder="كاينين الكوموند ف {ville} مزݣولين" value="${esc(l.rsTxt)}"></div>
+  <div class="tg" style="display:block"><span>Phrase ({ville} = la fenêtre)</span><input class="inp" id="rsTxt" dir="auto" style="margin:6px 0 0" placeholder="Attention ! Il reste des commandes à rescanner à {ville}." value="${esc(l.rsTxt)}"></div>
   <button class="btn g" style="margin:8px 0" data-a="lsave" ${lDirty() ? '' : 'disabled'}>${pending.lsave ? '<span class="sp"></span> Enregistrement…' : '💾 Enregistrer le son pour tous les PC'}</button>
   ${l.err === 0 ? '<p class="note" style="color:var(--red)">⚠️ 0 % = les erreurs sans son. Pas conseillé.</p>' : ''}
   <p class="note" style="margin-bottom:8px">Chaque PC le prend dans la minute. Le PC peut encore le changer dans ses Réglages.</p></div>`;
