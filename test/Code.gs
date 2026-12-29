@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.3.4';
+var SCRIPT = '2.4.0';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -671,6 +671,15 @@ function appAction_(ss, a) {
   if (q === 'debloquer') return appDebloquer_(ss, a, now);
   if (q === 'livEtat' || q === 'livChanger' || q === 'livSans' || q === 'livOubli') { var rl = livApp_(a, now); rl.app = 1; return rl; } // 2.3.0
   if (q === 'bonsExp') { var be = bonsExpLire_(ss, a, now, tz); be.app = 1; return be; } // 2.3.0
+  if (q === 'pcDev') { // 2.4.0 : pour UN appareil (PC ou iPhone) : mika, mis (erreur livreur), tit, rs (rappel), hist, print — true / false / null (= comme tous)
+    var all = devGet_(), id = id_(a.pc);
+    if (!id) return { ok: false, error: 'Appareil inconnu' };
+    var d = all[id] || {};
+    ['mika', 'mis', 'tit', 'rs', 'hist', 'print'].forEach(function (k) { if (a.dev && k in a.dev) { if (a.dev[k] === true || a.dev[k] === false) d[k] = a.dev[k]; else delete d[k]; } });
+    if (Object.keys(d).length) all[id] = d; else delete all[id];
+    PropertiesService.getScriptProperties().setProperty('sgDevices', JSON.stringify(all));
+    return { ok: true, app: 1, pc: id, dev: d };
+  }
   if (q === 'pcListes') { // 2.3.1 : délai du block orange, bouton Imprimer, son Tit / erreurs (tous les PC)
     var pl = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null') || {};
     var nl = JSON.parse(JSON.stringify(pl));
@@ -1816,7 +1825,7 @@ function reglagesPc_(ss, body) {
   var v = Number(body.v) || 0;
   var pc = id_(body.pc);
   if (reg && pc) notePc_(ss, pc, texte_(body.poste, 60) || 'Poste sans nom', v, new Date());
-  var out = { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null };
+  var out = { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null, dev: devGet_()[pc] || {} };
   // 2.2.9 : les listes d’étiquettes et de Hubs du responsable, les mêmes sur tous les PC
   try {
     var lv = Number(PropertiesService.getScriptProperties().getProperty('sgListesV')) || 0;
@@ -1883,11 +1892,11 @@ function reglagesPcs_(ss, reg, now) {
   var last = sh.getLastRow();
   if (last < REG_PC_L1) return [];
   var v = sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 5).getValues();
-  var out = [];
+  var out = [], devs = devGet_();
   for (var i = 0; i < v.length && out.length < 100; i++) {
     if (!v[i][3]) continue;
     var t = v[i][2] instanceof Date ? v[i][2].getTime() : null;
-    out.push({ poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null });
+    out.push({ id: String(v[i][3]), poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null, dev: devs[String(v[i][3])] || {} });
   }
   return out;
 }
@@ -2349,3 +2358,9 @@ function bonListeLire_(ss, a) {
   return { ok: false, error: 'Bon introuvable' };
 }
 
+
+
+/** 2.4.0 : les réglages propres à chaque appareil (PC ou iPhone), choisis dans l’application. */
+function devGet_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('sgDevices') || '{}') || {}; } catch (e) { return {}; }
+}

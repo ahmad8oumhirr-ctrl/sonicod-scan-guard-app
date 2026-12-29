@@ -298,9 +298,10 @@ function vReglages() {
   <div class="tg link" data-sub="sans"><span>🚫 Pages sans blocage livreur</span><span class="pill">${r.noMisPages.length ? r.noMisPages.length + ' ›' : 'vide ›'}</span></div>
   <div class="tg link" data-sub="mots"><span>🔤 Mots qui signalent une erreur</span><span class="pill">${r.keywords.length} mots ›</span></div>
   <div class="tg link" data-sub="pages"><span>🌐 Pages surveillées</span><span class="pill">${r.pages.length ? r.pages.length + ' ›' : 'toutes ›'}</span></div></div>
-  <button class="btn g" data-a="save" ${dirty() || !central ? '' : 'disabled'}>${pending.save ? '<span class="sp"></span> Enregistrement…' : '💾 Enregistrer pour tous les PC'}</button>
+  ${dirty() ? '<p class="note" style="color:#ef6c00;font-weight:700;margin:0 0 6px">● Changements pas encore enregistrés</p>' : ''}
+  <button class="btn g" data-a="save" ${pending.save ? 'disabled' : ''}>${pending.save ? '<span class="sp"></span> Enregistrement…' : '💾 Enregistrer pour tous les PC'}</button>
   ${dirty() ? '<button class="btn gh" style="margin-top:8px" data-a="annuler">Annuler les changements</button>' : ''}
-  ${(data && data.pcs || []).length ? `<div class="h" style="margin-top:16px">Les PC</div><div class="card" style="padding:4px 12px">${data.pcs.map((p) => `<div class="row"><span>${esc(p.poste)}</span><span class="pill ${p.ajour ? 'g' : 'o'}">${p.ajour ? '✓ à jour' : '⏳ pas encore'}</span></div>`).join('')}</div>` : ''}
+  ${vDevices()}
   <button class="btn gh" style="margin-top:18px" data-a="logout">Déconnexion</button>
   <p class="note" style="margin-top:10px;text-align:center">Scan Guard téléphone · Google Sheet ${esc((data && data.script) || '?')}</p>
   </div>` + nav();
@@ -347,6 +348,35 @@ async function saveListes() {
     else toast('⚠️ ' + (res.error || 'Erreur'));
   } catch (x) { toast('⚠️ ' + x.message); }
   delete pending.lsave; render();
+}
+// 1.9.0: each device (PC or iPhone) — the boss turns each thing on / off for this one only
+const DEVK = [['mika', '🛍️ Mika'], ['mis', '🚚 Erreur livreur'], ['tit', '🔔 Tit'], ['rs', '🗣️ Rappel'], ['hist', '🕘 Historique'], ['print', '🖨️ Imprimer']];
+function vDevices() {
+  const pcs = (data && data.pcs) || [];
+  if (!pcs.length) return '';
+  const old = pcs.some((p) => p.id === undefined);
+  return `<div class="h" style="margin-top:16px">📱 Les appareils (PC et iPhone)</div>
+  <p class="note" style="margin:0 0 8px">Touchez pour changer : <b>Comme tous</b> → <b style="color:#2e7d32">✅ Oui</b> → <b style="color:#d64545">⛔ Non</b>. Seulement pour cet appareil, enregistré tout de suite.</p>
+  ${old ? '<div class="card"><p class="note">Mettez le nouveau Code.gs (2.4.0) pour régler chaque appareil.</p></div>' : pcs.map((p) => {
+    const d = p.dev || {}, on = (p.age != null && p.age < 600);
+    return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="margin-bottom:6px"><b>${/iphone|ios/i.test(p.poste) ? '📱' : '💻'} ${esc(p.poste)}</b><span class="pill ${on ? 'g' : ''}">${on ? '● en ligne' : p.age != null ? 'vu il y a ' + fmtAge(p.age) : '—'}</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${DEVK.map(([k, l]) => { const v = d[k]; const st = v === true ? 'on' : v === false ? 'off' : 'auto';
+      return `<button class="ico" data-a="dev" data-pc="${esc(p.id)}" data-k="${k}" style="font-size:12.5px;padding:6px 9px;border-radius:999px;font-weight:700;${st === 'on' ? 'background:#1b5e20;color:#fff' : st === 'off' ? 'background:#7f1d1d;color:#fff' : ''}">${l} · ${st === 'on' ? '✅ Oui' : st === 'off' ? '⛔ Non' : 'Comme tous'}</button>`; }).join('')}</div></div>`;
+  }).join('')}`;
+}
+async function setDev(pc, k) {
+  const p = ((data && data.pcs) || []).find((x) => x.id === pc);
+  if (!p) return;
+  const d = Object.assign({}, p.dev || {}), v = d[k];
+  const nv = v === undefined ? true : v === true ? false : null;
+  if (nv === null) delete d[k]; else d[k] = nv;
+  p.dev = d; render();
+  try {
+    const res = await api({ quoi: 'pcDev', pc, dev: { [k]: nv } });
+    if (res.ok) { p.dev = res.dev || {}; toast('✓ ' + p.poste + ' : enregistré (il le prend dans la minute)'); }
+    else toast('⚠️ ' + (res.error || 'Erreur'));
+  } catch (x) { toast('⚠️ ' + x.message); }
+  render();
 }
 const SUBS = {
   voix: ['Voix des fenêtres (code OUVRIR)', 'voixPages', 'Une par ligne : « Ibex Sud = Sahra ». Le PC dit ce mot quand le code OUVRIR amène la fenêtre. Vide = le nom de la ville.'],
@@ -450,6 +480,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'playb') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.block(ensureDraft().blockSound || 'sirene', true); } catch (x) { /* rien */ } return; }
   if (a === 'play') { try { if (!audio && SG.createAudio) audio = SG.createAudio(); audio && audio.mis(ensureDraft().misSound); } catch (x) { /* rien */ } return; }
   if (a === 'lon') { lDraft().on = !ld.on; render(); return; }
+  if (a === 'dev') return setDev(d.pc, d.k);
   if (a === 'lrs') { lDraft().rsOn = !ld.rsOn; render(); return; }
   if (a === 'lrse') { const l = lDraft(); l.rsEvery = Math.max(0.5, Math.min(30, l.rsEvery + Number(d.v))); render(); return; }
   if (a === 'lhist') { lDraft().histOff = !ld.histOff; render(); return; }
