@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.4.0';
+var SCRIPT = '2.4.1';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -1867,10 +1867,17 @@ function listesSet_(body) {
 function notePc_(ss, pc, poste, v, now) {
   var sh = regSheet_(ss);
   if (!sh) return;
+  var lk = LockService.getScriptLock(); // 2.4.1 : deux demandes en même temps ne créent plus deux lignes du même PC
+  try { lk.waitLock(10000); } catch (e) { return; }
+  try { notePcIn_(sh, pc, poste, v, now); } finally { lk.releaseLock(); }
+}
+function notePcIn_(sh, pc, poste, v, now) {
   var last = Math.max(sh.getLastRow(), REG_PC_L1 - 1);
   var rows = last >= REG_PC_L1 ? sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 5).getValues() : [];
   var row = 0;
-  for (var i = 0; i < rows.length; i++) if (String(rows[i][3]) === pc) { row = REG_PC_L1 + i; break; }
+  var dup = [];
+  for (var i = 0; i < rows.length; i++) if (String(rows[i][3]) === pc) { if (!row) row = REG_PC_L1 + i; else dup.push(REG_PC_L1 + i); }
+  if (dup.length) { for (var d = dup.length - 1; d >= 0; d--) sh.deleteRow(dup[d]); last -= dup.length; } // 2.4.1 : doublons effacés
   var rv = Number(sh.getRange(REG_VER, 2).getValue()) || 0;
   var etat = v && v === rv ? '✓ à jour' : '⏳ pas encore';
   if (row) {
@@ -1892,12 +1899,16 @@ function reglagesPcs_(ss, reg, now) {
   var last = sh.getLastRow();
   if (last < REG_PC_L1) return [];
   var v = sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 5).getValues();
-  var out = [], devs = devGet_();
+  var out = [], devs = devGet_(), seen = {};
   for (var i = 0; i < v.length && out.length < 100; i++) {
     if (!v[i][3]) continue;
     var t = v[i][2] instanceof Date ? v[i][2].getTime() : null;
+    var id0 = String(v[i][3]);
+    if (seen[id0] != null) { var o0 = out[seen[id0]]; if ((t || 0) > (o0.vu || 0)) out.splice(seen[id0], 1, null); else continue; } // 2.4.1 : un PC = une ligne
+    seen[id0] = out.length;
     out.push({ id: String(v[i][3]), poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null, dev: devs[String(v[i][3])] || {} });
   }
+  out = out.filter(function (x) { return x; });
   return out;
 }
 

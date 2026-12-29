@@ -9,8 +9,8 @@ android {
         applicationId 'ma.sonicod.scanguard'
         minSdk 24
         targetSdk 34
-        versionCode 18
-        versionName '1.9.1'
+        versionCode 19
+        versionName '1.9.2'
         manifestPlaceholders = [cleartext: 'false']
     }
     buildFeatures { buildConfig true }
