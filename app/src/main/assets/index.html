@@ -364,6 +364,15 @@ function vDevices() {
   for (const p of ((data && data.pcs) || [])) { const o = byId.get(p.id); if (!o || (p.vu || 0) > (o.vu || 0)) byId.set(p.id, p); }
   const all = [...byId.values()].sort((a, b) => (a.age == null ? 1e12 : a.age) - (b.age == null ? 1e12 : b.age));
   const nameN = {}; for (const p of all) { const k = String(p.poste || '').toUpperCase(); nameN[k] = (nameN[k] || 0) + 1; }
+  const vNum = (v) => String(v || '').split('.').map((x) => Number(x) || 0).reduce((a, x) => a * 1000 + x, 0);
+  const sameOn = {}; for (const p of all) if (p.age != null && p.age < DEV_ON) { const k = String(p.poste || '').toUpperCase(); sameOn[k] = (sameOn[k] || 0) + 1; }
+  const warn = (p) => { // 1.9.3: why a device may not take its réglages
+    const w = [];
+    if (!p.ver) w.push('Version inconnue (très ancienne) : il ne prend pas ces réglages. Mettez la dernière version.');
+    else if (vNum(p.ver) < vNum('2.1.0')) w.push('Version ' + esc(p.ver) + ' : trop ancienne pour ces réglages. Mettez la dernière version.');
+    if (p.age != null && p.age < DEV_ON && sameOn[String(p.poste || '').toUpperCase()] > 1) w.push('Deux « ' + esc(p.poste) + ' » en ligne en même temps : sans doute deux Scan Guard installés sur le même PC. Supprimez l’ancien dans chrome://extensions.');
+    return w.length ? `<div style="background:#3b1d0a;color:#fdba74;border-radius:8px;padding:6px 9px;font-size:12.5px;margin:0 0 8px">⚠️ ${w.join('<br>⚠️ ')}</div>` : '';
+  };
   const label = (p) => esc(p.poste) + (nameN[String(p.poste || '').toUpperCase()] > 1 ? ` <small style="color:var(--mu);font-weight:400">· n° ${esc(String(p.id).slice(-4).toUpperCase())}</small>` : '');
   if (!all.length) return '';
   const recent = all.filter((p) => p.age != null && p.age < DEV_DAY), olds = all.filter((p) => !(p.age != null && p.age < DEV_DAY));
@@ -375,6 +384,7 @@ function vDevices() {
   ${old ? '<div class="card"><p class="note">Mettez le nouveau Code.gs (2.4.0) pour régler chaque appareil.</p></div>' : pcs.map((p) => {
     const d = p.dev || {}, on = (p.age != null && p.age < DEV_ON);
     return `<div class="card" style="padding:10px 12px;margin-bottom:8px;${on ? '' : 'opacity:.72'}"><div class="row" style="margin-bottom:6px"><b>${/iphone|ios/i.test(p.poste) ? '📱' : '💻'} ${label(p)}</b><span class="pill ${on ? 'g' : ''}" style="${on ? '' : 'color:#f87171'}">${on ? '● en ligne' : p.age != null ? '○ hors ligne depuis ' + devWhen(p) : '—'}</span></div>
+    <div style="font-size:12px;color:var(--mu);margin:-2px 0 6px">Scan Guard ${p.ver ? 'v' + esc(p.ver) : '?'}</div>${warn(p)}
     <div style="display:flex;flex-wrap:wrap;gap:6px">${DEVK.map(([k, l]) => { const v = d[k]; const st = v === true ? 'on' : v === false ? 'off' : 'auto';
       return `<button class="ico" data-a="dev" data-pc="${esc(p.id)}" data-k="${k}" style="font-size:12.5px;padding:6px 9px;border-radius:999px;font-weight:700;${st === 'on' ? 'background:#1b5e20;color:#fff' : st === 'off' ? 'background:#7f1d1d;color:#fff' : ''}">${l} · ${st === 'on' ? '✅ Oui' : st === 'off' ? '⛔ Non' : 'Comme tous'}</button>`; }).join('')}</div></div>`;
   }).join('')}${!recent.length && !devOld ? '<div class="card"><p class="note">Aucun appareil en ligne aujourd’hui.</p></div>' : ''}

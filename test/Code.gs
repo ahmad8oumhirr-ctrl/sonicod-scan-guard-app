@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.4.1';
+var SCRIPT = '2.4.2';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -1824,7 +1824,7 @@ function reglagesPc_(ss, body) {
   var rv = reg ? reg.v : 0;
   var v = Number(body.v) || 0;
   var pc = id_(body.pc);
-  if (reg && pc) notePc_(ss, pc, texte_(body.poste, 60) || 'Poste sans nom', v, new Date());
+  if (reg && pc) notePc_(ss, pc, texte_(body.poste, 60) || 'Poste sans nom', v, new Date(), texte_(body.version, 20));
   var out = { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null, dev: devGet_()[pc] || {} };
   // 2.2.9 : les listes d’étiquettes et de Hubs du responsable, les mêmes sur tous les PC
   try {
@@ -1864,16 +1864,16 @@ function listesSet_(body) {
 }
 
 /** Le tableau des PC de l’onglet « Réglages » : une ligne par PC (réécrite quand sa version change, ou toutes les 10 min). */
-function notePc_(ss, pc, poste, v, now) {
+function notePc_(ss, pc, poste, v, now, ver) {
   var sh = regSheet_(ss);
   if (!sh) return;
   var lk = LockService.getScriptLock(); // 2.4.1 : deux demandes en même temps ne créent plus deux lignes du même PC
   try { lk.waitLock(10000); } catch (e) { return; }
-  try { notePcIn_(sh, pc, poste, v, now); } finally { lk.releaseLock(); }
+  try { notePcIn_(sh, pc, poste, v, now, ver || ''); } finally { lk.releaseLock(); }
 }
-function notePcIn_(sh, pc, poste, v, now) {
+function notePcIn_(sh, pc, poste, v, now, ver) {
   var last = Math.max(sh.getLastRow(), REG_PC_L1 - 1);
-  var rows = last >= REG_PC_L1 ? sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 5).getValues() : [];
+  var rows = last >= REG_PC_L1 ? sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 6).getValues() : [];
   var row = 0;
   var dup = [];
   for (var i = 0; i < rows.length; i++) if (String(rows[i][3]) === pc) { if (!row) row = REG_PC_L1 + i; else dup.push(REG_PC_L1 + i); }
@@ -1883,12 +1883,12 @@ function notePcIn_(sh, pc, poste, v, now) {
   if (row) {
     var old = rows[row - REG_PC_L1];
     var vu = old[2] instanceof Date ? old[2].getTime() : 0;
-    if (Number(old[4]) === v && String(old[0]) === poste && String(old[1]) === etat && now.getTime() - vu < REG_PC_NOTE_MIN * 60000) return;
+    if (Number(old[4]) === v && String(old[0]) === poste && String(old[1]) === etat && String(old[5] || '') === ver && now.getTime() - vu < REG_PC_NOTE_MIN * 60000) return;
   } else {
     row = Math.max(last + 1, REG_PC_L1);
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 20);
   }
-  sh.getRange(row, 1, 1, 5).setValues([[poste, etat, now, pc, v]]);
+  sh.getRange(row, 1, 1, 6).setValues([[poste, etat, now, pc, v, ver]]); // 2.4.2 : F = version de Scan Guard
   sh.getRange(row, 3).setNumberFormat('dd/MM HH:mm');
 }
 
@@ -1898,7 +1898,7 @@ function reglagesPcs_(ss, reg, now) {
   if (!sh || !reg) return [];
   var last = sh.getLastRow();
   if (last < REG_PC_L1) return [];
-  var v = sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 5).getValues();
+  var v = sh.getRange(REG_PC_L1, 1, last - REG_PC_L1 + 1, 6).getValues();
   var out = [], devs = devGet_(), seen = {};
   for (var i = 0; i < v.length && out.length < 100; i++) {
     if (!v[i][3]) continue;
@@ -1906,7 +1906,7 @@ function reglagesPcs_(ss, reg, now) {
     var id0 = String(v[i][3]);
     if (seen[id0] != null) { var o0 = out[seen[id0]]; if ((t || 0) > (o0.vu || 0)) out.splice(seen[id0], 1, null); else continue; } // 2.4.1 : un PC = une ligne
     seen[id0] = out.length;
-    out.push({ id: String(v[i][3]), poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null, dev: devs[String(v[i][3])] || {} });
+    out.push({ id: String(v[i][3]), poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null, dev: devs[String(v[i][3])] || {}, ver: String(v[i][5] || '') });
   }
   out = out.filter(function (x) { return x; });
   return out;
