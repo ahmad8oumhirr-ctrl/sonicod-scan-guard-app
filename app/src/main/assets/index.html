@@ -307,7 +307,7 @@ function vReglages() {
 }
 // 1.7.0: son « Tit », volume des erreurs, délai du block orange, bouton « Imprimer ▾ » — pour tous les PC
 const TITS = [['sonicod', 'Ding (le son de la vidéo)'], ['video', 'Ding vidéo (fidèle, long)'], ['clair', 'Ding clair (vidéo + tik)'], ['cristal', 'Ding cristal'], ['rapide', 'Ding rapide (court)'], ['douchette', 'Bip douchette + ding'], ['douchette1', 'Bip douchette seul'], ['caisse', 'Bip caisse (court)'], ['aigu', 'Bip aigu (très fort)'], ['ding', 'Ding']];
-function lCur() { const l = (data && data.listes) || {}; const so = l.son || {}; return { misDelay: l.misDelay == null ? 2 : Number(l.misDelay), printOff: l.printOff === true, on: so.on !== false, vol: so.vol == null ? 150 : Number(so.vol), kind: so.kind || 'sonicod', err: so.err == null ? 100 : Number(so.err), set: !!so.v, rsOn: !(l.rs && l.rs.on === false), rsEvery: (l.rs && Number(l.rs.every)) || 2, rsTxt: (l.rs && l.rs.txt) || '' }; }
+function lCur() { const l = (data && data.listes) || {}; const so = l.son || {}; return { misDelay: l.misDelay == null ? 2 : Number(l.misDelay), printOff: l.printOff === true, histOff: l.histOff === true, on: so.on !== false, vol: so.vol == null ? 150 : Number(so.vol), kind: so.kind || 'sonicod', err: so.err == null ? 100 : Number(so.err), set: !!so.v, rsOn: !(l.rs && l.rs.on === false), rsEvery: (l.rs && Number(l.rs.every)) || 2, rsTxt: (l.rs && l.rs.txt) || '' }; }
 function lDraft() { if (!ld) ld = lCur(); return ld; }
 const lDirty = () => ld && JSON.stringify(ld) !== JSON.stringify(lCur());
 const volNom = (v) => (v === 0 ? 'muet' : v <= 60 ? 'faible' : v <= 120 ? 'normal' : v <= 200 ? 'fort' : 'très fort');
@@ -322,6 +322,7 @@ function vSonPc() {
   <div class="tg"><span>🚨 Volume des erreurs</span><span style="display:flex;gap:4px;align-items:center"><div class="step"><button data-a="lerr" data-v="-10">−</button><b style="min-width:92px;text-align:center;color:${l.err < 60 ? 'var(--red)' : 'inherit'}">${l.err} % · ${volNom(l.err)}</b><button data-a="lerr" data-v="10">+</button></div><button class="ico" data-a="letest">▶</button></span></div>
   <div class="tg"><span>⏱️ Block orange après</span><div class="step"><button data-a="ldel" data-v="-0.5">−</button><b style="min-width:64px;text-align:center">${l.misDelay} s</b><button data-a="ldel" data-v="0.5">+</button></div></div>
   <div class="tg"><span>🖨️ Bouton « Imprimer ▾ » sur les PC</span><button class="sw ${l.printOff ? '' : 'on'}" data-a="lprint"></button></div>
+  <div class="tg"><span>🕘 Bouton « Historique » sur les PC</span><button class="sw ${l.histOff ? '' : 'on'}" data-a="lhist"></button></div>
   <div class="tg"><span>🗣️ Rappel « Rescannez-les » oubliés</span><button class="sw ${l.rsOn ? 'on' : ''}" data-a="lrs"></button></div>
   <div class="tg"><span>Le redire toutes les</span><div class="step"><button data-a="lrse" data-v="-0.5">−</button><b style="min-width:64px;text-align:center">${l.rsEvery} min</b><button data-a="lrse" data-v="0.5">+</button></div></div>
   <div class="tg" style="display:block"><span>Phrase ({ville} = la fenêtre)</span><input class="inp" id="rsTxt" dir="auto" style="margin:6px 0 0" placeholder="Attention ! Il reste des commandes à rescanner à {ville}." value="${esc(l.rsTxt)}"></div>
@@ -340,7 +341,7 @@ async function saveListes() {
   const l = lDraft();
   pending.lsave = Date.now(); render();
   try {
-    const res = await api({ quoi: 'pcListes', misDelay: l.misDelay, printOff: l.printOff, son: { on: l.on, vol: l.vol, kind: l.kind, err: l.err }, rs: { on: l.rsOn, every: l.rsEvery, txt: l.rsTxt } });
+    const res = await api({ quoi: 'pcListes', misDelay: l.misDelay, printOff: l.printOff, histOff: l.histOff, son: { on: l.on, vol: l.vol, kind: l.kind, err: l.err }, rs: { on: l.rsOn, every: l.rsEvery, txt: l.rsTxt } });
     if (res.ok) { if (data) data.listes = res.listes; ld = null; toast('💾 Enregistré : chaque PC le prend dans la minute'); }
     else toast('⚠️ ' + (res.error || 'Erreur'));
   } catch (x) { toast('⚠️ ' + x.message); }
@@ -450,6 +451,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'lon') { lDraft().on = !ld.on; render(); return; }
   if (a === 'lrs') { lDraft().rsOn = !ld.rsOn; render(); return; }
   if (a === 'lrse') { const l = lDraft(); l.rsEvery = Math.max(0.5, Math.min(30, l.rsEvery + Number(d.v))); render(); return; }
+  if (a === 'lhist') { lDraft().histOff = !ld.histOff; render(); return; }
   if (a === 'lprint') { lDraft().printOff = !ld.printOff; render(); return; }
   if (a === 'lvol') { const l = lDraft(); l.vol = Math.max(0, Math.min(300, l.vol + Number(d.v))); const au = tAudio(); au && au.tit && au.tit(l.vol, l.kind); render(); return; }
   if (a === 'lerr') { const l = lDraft(); l.err = Math.max(0, Math.min(300, l.err + Number(d.v))); const au = tAudio(); if (au && au.setErrVol) { au.setErrVol(l.err); try { au.error(); } catch (x) { /* rien */ } } render(); return; }

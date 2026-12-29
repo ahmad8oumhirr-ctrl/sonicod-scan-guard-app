@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.3.3';
+var SCRIPT = '2.3.4';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -676,6 +676,7 @@ function appAction_(ss, a) {
     var nl = JSON.parse(JSON.stringify(pl));
     if (typeof a.misDelay === 'number') nl.misDelay = a.misDelay;
     if (typeof a.printOff === 'boolean') nl.printOff = a.printOff;
+    if (typeof a.histOff === 'boolean') nl.histOff = a.histOff;
     if (a.son) nl.son = a.son; else delete nl.son;
     if (a.rs) nl.rs = a.rs;
     var rp = listesSet_({ listes: nl }); rp.app = 1;
@@ -705,7 +706,7 @@ function appAction_(ss, a) {
 /** 2.3.1 : ce que l’application montre des listes communes (pas les étiquettes ni les Hubs). */
 function pcListes_() {
   var l = JSON.parse(PropertiesService.getScriptProperties().getProperty('sgListes') || 'null') || {};
-  return { misDelay: l.misDelay == null ? null : l.misDelay, printOff: l.printOff === true, son: l.son || null, rs: l.rs || null };
+  return { misDelay: l.misDelay == null ? null : l.misDelay, printOff: l.printOff === true, histOff: l.histOff === true, son: l.son || null, rs: l.rs || null };
 }
 
 /** Les lignes de « Blocages livreur » (les pages bloquées de tous les PC). */
@@ -1832,7 +1833,7 @@ function listesSet_(body) {
     mikaList: (Array.isArray(l.mikaList) ? l.mikaList : []).map(function (x) { return clip(x, 80); }).filter(Boolean).slice(0, 150),
     hubsList: (Array.isArray(l.hubsList) ? l.hubsList : []).slice(0, 80).map(function (h) { h = h || {}; return { nom: clip(h.nom, 60), tel: clip(h.tel, 30), ville: clip(h.ville, 40) }; }).filter(function (h) { return h.nom; }),
     hubModel: clip(l.hubModel, 20),
-    hubNum: l.hubNum === true, hubNoFill: l.hubNoFill === true, printOff: l.printOff === true,
+    hubNum: l.hubNum === true, hubNoFill: l.hubNoFill === true, printOff: l.printOff === true, histOff: l.histOff === true,
     misDelay: (typeof l.misDelay === 'number' && l.misDelay >= 0 && l.misDelay <= 60) ? Math.round(l.misDelay * 2) / 2 : null
   };
   // 2.3.1 : le son « Tit » et le volume des erreurs, choisis depuis l’application (gardés si la liste vient d’un PC)
