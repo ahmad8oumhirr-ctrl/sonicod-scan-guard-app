@@ -42,7 +42,7 @@
  * @OnlyCurrentDoc
  */
 
-var SCRIPT = '2.4.2';
+var SCRIPT = '2.4.4';
 var ONGLET = 'Historique';
 var COLONNE_ID = 10; // colonne J
 var COLONNE_IMPR = 11; // colonne K « Impressions »
@@ -211,6 +211,7 @@ function doPost(e) {
     if (lignes.length) sh.getRange(sh.getLastRow() + 1, 1, lignes.length, lignes[0].length).setValues(lignes);
     try { historiqueNettoyer_(sh); } catch (e) { /* le nettoyage ne bloque jamais l’envoi */ }
     // 2.2.7 : plus d’onglet « À rescanner » (les colis refusés sont déjà dans l’Historique, « Scan refusé »)
+    try { rsPartage_(lignes); } catch (e) { /* jamais bloquant */ }
     return reponse_({ ok: true, added: lignes.length, skipped: events.length - lignes.length });
   } catch (err) {
     return reponse_({ ok: false, error: String((err && err.message) || err) });
@@ -677,6 +678,8 @@ function appAction_(ss, a) {
     var d = all[id] || {};
     ['mika', 'mis', 'tit', 'rs', 'hist', 'print'].forEach(function (k) { if (a.dev && k in a.dev) { if (a.dev[k] === true || a.dev[k] === false) d[k] = a.dev[k]; else delete d[k]; } });
     if (Object.keys(d).length) all[id] = d; else delete all[id];
+    var nk = devNameKey_(a.poste); // 2.4.4 : aussi par NOM — une 2ᵉ copie / une réinstallation du même PC suit les mêmes réglages
+    if (nk) { if (Object.keys(d).length) all[nk] = d; else delete all[nk]; }
     PropertiesService.getScriptProperties().setProperty('sgDevices', JSON.stringify(all));
     return { ok: true, app: 1, pc: id, dev: d };
   }
@@ -1825,7 +1828,7 @@ function reglagesPc_(ss, body) {
   var v = Number(body.v) || 0;
   var pc = id_(body.pc);
   if (reg && pc) notePc_(ss, pc, texte_(body.poste, 60) || 'Poste sans nom', v, new Date(), texte_(body.version, 20));
-  var out = { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null, dev: devGet_()[pc] || {} };
+  var out = { ok: true, rv: rv, reglages: reg && v !== rv ? reg.r : null, dev: devFor_(pc, texte_(body.poste, 60)), rsDone: rsDoneGet_(), rsOpen: rsOpenGet_() };
   // 2.2.9 : les listes d’étiquettes et de Hubs du responsable, les mêmes sur tous les PC
   try {
     var lv = Number(PropertiesService.getScriptProperties().getProperty('sgListesV')) || 0;
@@ -1906,7 +1909,7 @@ function reglagesPcs_(ss, reg, now) {
     var id0 = String(v[i][3]);
     if (seen[id0] != null) { var o0 = out[seen[id0]]; if ((t || 0) > (o0.vu || 0)) out.splice(seen[id0], 1, null); else continue; } // 2.4.1 : un PC = une ligne
     seen[id0] = out.length;
-    out.push({ id: String(v[i][3]), poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null, dev: devs[String(v[i][3])] || {}, ver: String(v[i][5] || '') });
+    out.push({ id: String(v[i][3]), poste: String(v[i][0] || ''), ajour: Number(v[i][4]) === reg.v, vu: t, age: t ? Math.round((now.getTime() - t) / 1000) : null, dev: devs[String(v[i][3])] || devs[devNameKey_(v[i][0])] || {}, ver: String(v[i][5] || '') });
   }
   out = out.filter(function (x) { return x; });
   return out;
@@ -2374,4 +2377,46 @@ function bonListeLire_(ss, a) {
 /** 2.4.0 : les réglages propres à chaque appareil (PC ou iPhone), choisis dans l’application. */
 function devGet_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('sgDevices') || '{}') || {}; } catch (e) { return {}; }
+}
+
+
+/** 2.4.3 : un colis « à rescanner » rescanné sur UN appareil (PC ou iPhone) est retiré de la liste de TOUS. */
+function rsPartage_(lignes) {
+  var faits = {}, refus = {};
+  for (var i = 0; i < lignes.length; i++) {
+    var k0 = String(lignes[i][2] || '').toUpperCase();
+    if (!k0) continue;
+    if (lignes[i][1] === TYPES.rescan_ok) faits[k0] = lignes[i][0].getTime();
+    if (lignes[i][1] === TYPES.blocked_scan) refus[k0] = lignes[i][0].getTime();
+  }
+  var codes = Object.keys(faits);
+  var p = PropertiesService.getScriptProperties();
+  // the colis refused (somewhere) and not rescanned yet — the other devices clear them when they scan them
+  var op = {};
+  try { op = JSON.parse(p.getProperty('sgRsOpen') || '{}') || {}; } catch (e) { op = {}; }
+  var lim0 = Date.now() - 86400000;
+  for (var o0 in op) if (op[o0] < lim0) delete op[o0];
+  Object.keys(refus).forEach(function (k) { op[k] = Math.max(op[k] || 0, refus[k]); });
+  codes.forEach(function (k) { if (op[k] && op[k] <= faits[k] + 60000) delete op[k]; });
+  if (Object.keys(refus).length || codes.length) p.setProperty('sgRsOpen', JSON.stringify(op));
+  if (!codes.length) return;
+  var d = {};
+  try { d = JSON.parse(p.getProperty('sgRsDone') || '{}') || {}; } catch (e) { d = {}; }
+  var lim = Date.now() - 2 * 86400000;
+  for (var c in d) if (d[c] < lim) delete d[c];
+  codes.forEach(function (k) { d[k] = Math.max(d[k] || 0, faits[k]); });
+  var ks = Object.keys(d);
+  if (ks.length > 600) { ks.sort(function (a, b) { return d[a] - d[b]; }); ks.slice(0, ks.length - 600).forEach(function (k) { delete d[k]; }); }
+  p.setProperty('sgRsDone', JSON.stringify(d));
+}
+function rsDoneGet_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('sgRsDone') || '{}') || {}; } catch (e) { return {}; }
+}
+function rsOpenGet_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('sgRsOpen') || '{}') || {}; } catch (e) { return {}; }
+}
+function devNameKey_(poste) { var n = String(poste || '').trim().toUpperCase(); return n ? 'nom:' + n : ''; }
+function devFor_(pc, poste) { // the PC's own réglages, else those set for its name
+  var all = devGet_();
+  return all[pc] || all[devNameKey_(poste)] || {};
 }

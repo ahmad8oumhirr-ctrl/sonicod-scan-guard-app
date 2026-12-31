@@ -398,8 +398,11 @@ async function setDev(pc, k) {
   if (nv === null) delete d[k]; else d[k] = nv;
   p.dev = d; render();
   try {
-    const res = await api({ quoi: 'pcDev', pc, dev: { [k]: nv } });
-    if (res.ok) { p.dev = res.dev || {}; toast('✓ ' + p.poste + ' : enregistré (il le prend dans la minute)'); }
+    const res = await api({ quoi: 'pcDev', pc, poste: p.poste, dev: { [k]: nv } });
+    if (res.ok) { // 1.9.4: same name = same PC (a 2nd copy / a reinstall) → same réglages
+      for (const x of ((data && data.pcs) || [])) if (x.id === pc || String(x.poste || '').toUpperCase() === String(p.poste || '').toUpperCase()) x.dev = Object.assign({}, res.dev || {});
+      toast('✓ ' + p.poste + ' : enregistré (il le prend dans la minute)');
+    }
     else toast('⚠️ ' + (res.error || 'Erreur'));
   } catch (x) { toast('⚠️ ' + x.message); }
   render();
